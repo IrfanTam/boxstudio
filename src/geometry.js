@@ -1,0 +1,179 @@
+// Semua satuan dalam milimeter.
+export const r = (n) => Math.round(n * 10) / 10;
+
+function finish(cut, crease) {
+  const pts = [...cut.flat(), ...crease.flat()];
+  const minX = Math.min(...pts.map(p => p[0])), minY = Math.min(...pts.map(p => p[1]));
+  const mv = l => l.map(p => [p[0] - minX, p[1] - minY]);
+  const c = cut.map(mv), k = crease.map(mv);
+  const all = [...c.flat(), ...k.flat()];
+  return { cut: c, crease: k, width: Math.max(...all.map(p => p[0])), height: Math.max(...all.map(p => p[1])) };
+}
+
+/** Kardus pengiriman, FEFCO 0201 (RSC). L,W,H = ukuran dalam. */
+export function rsc({ L, W, H, t, glue = 35 }) {
+  const l = L + t, w = W + t, h = H + 2 * t, f = w / 2, s = Math.max(t, 3);
+  const x = [0, glue, glue + l, glue + l + w, glue + 2 * l + w, glue + 2 * l + 2 * w - t];
+  const y0 = f, y1 = f + h, end = 2 * f + h;
+  const o = [[x[1], y0], [x[1], 0]];
+  for (const i of [2, 3, 4]) o.push([x[i] - s / 2, 0], [x[i] - s / 2, y0], [x[i] + s / 2, y0], [x[i] + s / 2, 0]);
+  o.push([x[5], 0], [x[5], end]);
+  for (const i of [4, 3, 2]) o.push([x[i] + s / 2, end], [x[i] + s / 2, y1], [x[i] - s / 2, y1], [x[i] - s / 2, end]);
+  o.push([x[1], end], [x[1], y1], [0, y1 - 10], [0, y0 + 10], [x[1], y0]);
+  const crease = [];
+  for (let i = 1; i <= 4; i++) crease.push([[x[i], y0], [x[i], y1]]);
+  for (let i = 1; i <= 4; i++) {
+    const a = x[i] + (i > 1 ? s / 2 : 0), b = x[i + 1] - (i < 4 ? s / 2 : 0);
+    crease.push([[a, y0], [b, y0]], [[a, y1], [b, y1]]);
+  }
+  return finish([o], crease);
+}
+
+/** Box lipat tuck end (kemasan produk, karton tipis). */
+export function tuck({ L, W, H, t, glue = 15, tongue = 15 }) {
+  const l = L + t, w = W + t, h = H + t;
+  const [x1, x2, x3, x4, x5] = [glue, glue + l, glue + l + w, glue + 2 * l + w, glue + 2 * l + 2 * w];
+  const T = Math.min(tongue, w * 0.8), c = Math.min(8, T * 0.6, l / 4);
+  const d = Math.min(w * 0.7, l / 2), k = Math.min(4, w / 5);
+  const o = [[x1, 0], [x1, -w],
+    [x1 + 1, -w], [x1 + 1, -w - T + c], [x1 + 1 + c, -w - T], [x2 - 1 - c, -w - T], [x2 - 1, -w - T + c], [x2 - 1, -w],
+    [x2, -w], [x2, 0],
+    [x2 + 1, -d], [x3 - k, -d], [x3, 0],
+    [x4, 0],
+    [x4 + k, -d], [x5 - 1, -d], [x5, 0],
+    [x5, h],
+    [x5 - 1, h + d], [x4 + k, h + d], [x4, h],
+    [x4, h + w], [x4 - 1, h + w], [x4 - 1, h + w + T - c], [x4 - 1 - c, h + w + T], [x3 + 1 + c, h + w + T], [x3 + 1, h + w + T - c], [x3 + 1, h + w], [x3, h + w], [x3, h],
+    [x3 - k, h + d], [x2 + 1, h + d], [x2, h],
+    [x1, h], [0, h - 8], [0, 8], [x1, 0]];
+  const crease = [
+    [[x1, 0], [x1, h]], [[x2, 0], [x2, h]], [[x3, 0], [x3, h]], [[x4, 0], [x4, h]],
+    [[x1, 0], [x2, 0]], [[x2, 0], [x3, 0]], [[x4, 0], [x5, 0]],
+    [[x2, h], [x3, h]], [[x3, h], [x4, h]], [[x4, h], [x5, h]],
+    [[x1 + 1, -w], [x2 - 1, -w]], [[x3 + 1, h + w], [x4 - 1, h + w]]];
+  return finish([o], crease);
+}
+
+/** Hard case dari lembaran (multiplex), sambungan butt joint. */
+export function hardCase({ L, W, H, foam, t, lid, kerf = 3, sheetW = 2440, sheetH = 1220 }) {
+  const inner = { L: L + 2 * foam, W: W + 2 * foam, H: H + 2 * foam };
+  if (lid <= 0 || lid >= inner.H) throw new Error(`Tinggi dalam tutup harus antara 0 dan ${r(inner.H)} mm`);
+  const base = inner.H - lid;
+  const outer = { L: inner.L + 2 * t, W: inner.W + 2 * t, H: inner.H + 2 * t };
+  const panels = [
+    { name: 'Alas', w: outer.L, h: outer.W, qty: 1 },
+    { name: 'Atap tutup', w: outer.L, h: outer.W, qty: 1 },
+    { name: 'Depan/belakang badan', w: outer.L, h: base, qty: 2 },
+    { name: 'Samping badan', w: inner.W, h: base, qty: 2 },
+    { name: 'Depan/belakang tutup', w: outer.L, h: lid, qty: 2 },
+    { name: 'Samping tutup', w: inner.W, h: lid, qty: 2 },
+  ];
+  const foams = [
+    { name: 'Busa alas', size: [inner.L, inner.W, foam] },
+    { name: 'Busa atap', size: [inner.L, inner.W, foam] },
+    { name: `Busa tengah (lubangi ${r(L)} x ${r(W)})`, size: [inner.L, inner.W, H] },
+  ];
+  const area = panels.reduce((a, p) => a + p.w * p.h * p.qty, 0);
+  const hardware = { Engsel: outer.L > 600 ? 3 : 2, Pengunci: 2, Handle: 1, 'Siku sudut': 8 };
+  return { inner, outer, base, lid, panels, foams, hardware,
+    weightKg: area * t * 1e-9 * 600, layout: nest(panels, sheetW, sheetH, kerf) };
+}
+
+/** Susun potongan per baris (shelf packing) pada lembaran. */
+export function nest(panels, SW, SH, kerf) {
+  const items = panels.flatMap(p => Array.from({ length: p.qty }, () => {
+    let w = p.w, h = p.h;
+    if (h > w) [w, h] = [h, w];
+    if (w > SW) [w, h] = [h, w];
+    if (w > SW || h > SH) throw new Error(`Panel "${p.name}" (${r(p.w)} x ${r(p.h)}) lebih besar dari lembaran ${SW} x ${SH}`);
+    return { name: p.name, w, h };
+  })).sort((a, b) => b.h - a.h || b.w - a.w);
+  const sheets = [];
+  for (const it of items) {
+    let placed = false;
+    for (const s of sheets) {
+      let row = s.rows.find(q => it.h <= q.h && q.x + it.w <= SW);
+      if (!row && s.y + it.h <= SH) { row = { y: s.y, h: it.h, x: 0 }; s.rows.push(row); s.y += it.h + kerf; }
+      if (row) { s.items.push({ ...it, x: row.x, y: row.y }); row.x += it.w + kerf; placed = true; break; }
+    }
+    if (!placed) sheets.push({ rows: [{ y: 0, h: it.h, x: it.w + kerf }], y: it.h + kerf, items: [{ ...it, x: 0, y: 0 }] });
+  }
+  return { SW, SH, sheets: sheets.map(s => s.items) };
+}
+
+const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]];
+
+export function layoutDrawing({ SW, SH, sheets }) {
+  const cut = [], crease = [], labels = [], gap = 100;
+  sheets.forEach((items, i) => {
+    const oy = i * (SH + gap);
+    crease.push(rect(0, oy, SW, SH));
+    for (const p of items) {
+      cut.push(rect(p.x, oy + p.y, p.w, p.h));
+      labels.push({ x: p.x + p.w / 2, y: oy + p.y + p.h / 2, text: `${p.name} ${r(p.w)}x${r(p.h)}`, max: p.w });
+    }
+  });
+  return { cut, crease, labels, width: SW, height: sheets.length * (SH + gap) - gap };
+}
+
+/** FEFCO 0200: kardus tanpa flap atas. */
+export function hsc(p) {
+  const { L, W, H, t, glue = 35 } = p;
+  const l = L + t, w = W + t, h = H + t, f = w / 2, s = Math.max(t, 3);
+  const x = [0, glue, glue + l, glue + l + w, glue + 2 * l + w, glue + 2 * l + 2 * w - t];
+  const end = h + f;
+  const o = [[x[1], 0], [x[5], 0], [x[5], end]];
+  for (const i of [4, 3, 2]) o.push([x[i] + s / 2, end], [x[i] + s / 2, h], [x[i] - s / 2, h], [x[i] - s / 2, end]);
+  o.push([x[1], end], [x[1], h], [0, h - 10], [0, 10], [x[1], 0]);
+  const crease = [1, 2, 3, 4].map(i => [[x[i], 0], [x[i], h]]);
+  for (let i = 1; i <= 4; i++) crease.push([[x[i] + (i > 1 ? s / 2 : 0), h], [x[i + 1] - (i < 4 ? s / 2 : 0), h]]);
+  return finish([o], crease);
+}
+
+/** Sleeve / selongsong: digeser sepanjang sisi lebar (W). */
+export function sleeve({ L, W, H, t, glue = 15 }) {
+  const l = L + t, h = H + t;
+  const x = [0, glue, glue + l, glue + l + h, glue + 2 * l + h, glue + 2 * l + 2 * h];
+  const o = [[x[1], 0], [x[5], 0], [x[5], W], [x[1], W], [0, W - 6], [0, 6], [x[1], 0]];
+  return finish([o], [1, 2, 3, 4].map(i => [[x[i], 0], [x[i], W]]));
+}
+
+function trayPart(l, w, h) {
+  const a = Math.min(h * 0.8, w / 2 - 2);
+  const o = [[0, -h], [l, -h], [l + a, -h + 3], [l + a, 0], [l, 0], [l + h, 2], [l + h, w - 2], [l, w],
+    [l + a, w], [l + a, w + h - 3], [l, w + h], [0, w + h], [-a, w + h - 3], [-a, w], [0, w], [-h, w - 2], [-h, 2], [0, 0], [-a, 0], [-a, -h + 3], [0, -h]];
+  const crease = [[[0, 0], [l, 0]], [[0, w], [l, w]], [[0, 0], [0, w]], [[l, 0], [l, w]],
+    [[0, -h], [0, 0]], [[l, -h], [l, 0]], [[0, w], [0, w + h]], [[l, w], [l, w + h]]];
+  return { cut: o, crease };
+}
+export const lidHeight = H => Math.min(Math.max(H * 0.35, 15), H);
+
+/** Box tutup-alas: dua potongan (alas dan tutup) berdampingan. */
+export function tray({ L, W, H, t }) {
+  const base = trayPart(L + 2 * t, W + 2 * t, H + t);
+  const lh = lidHeight(H), lid = trayPart(L + 5 * t + 1, W + 5 * t + 1, lh);
+  const max = a => Math.max(...a.map(p => p[0])), min = a => Math.min(...a.map(p => p[0]));
+  const dx = max(base.cut) - min(lid.cut) + 20;
+  const mv = l => l.map(([x, y]) => [x + dx, y]);
+  return finish([base.cut, mv(lid.cut)], [...base.crease, ...lid.crease.map(mv)]);
+}
+
+/** Box pizza / mailer sederhana: satu potongan, tutup menyatu, dinding samping ganda. */
+export function mailer({ L, W, H, t }) {
+  const l = L + 3 * t, w = W + t, h = H + t;
+  const y1 = h, y2 = h + w, yb = 2 * h + w, yf = 2 * h + 2 * w, end = 3 * h + 2 * w;
+  const a = Math.min(h * 0.9, l / 2 - 2), c = Math.min(8, h / 2), side = 2 * h - t;
+  // lidah pengunci di dinding dalam, masuk ke slot pada alas (tanpa lakban)
+  const T = Math.min(30, w * 0.2), d = t + 2.5, tabs = [yb + w * 0.25, yb + w * 0.75];
+  const slot = (x, m) => { const s = [x, x + Math.max(1.6, 1.5 * t)]; return [[s[0], m - T / 2], [s[1], m - T / 2], [s[1], m + T / 2], [s[0], m + T / 2], [s[0], m - T / 2]]; };
+  const slots = tabs.flatMap(m => [slot(0.8, m), slot(l - 0.8 - Math.max(1.6, 1.5 * t), m)]);
+  // sisi kanan dari atas ke bawah; sisi kiri adalah cerminannya
+  const right = [[l - c, 0], [l, c], [l, y1], [l, y1 + 2], [l + h - 2, y1 + 6], [l + h - 2, y2 - 6], [l, y2 - 2], [l, y2],
+    [l + a, y2 + 3], [l + a, yb], [l, yb], [l + side, yb + 2], ...tabs.flatMap(m => [[l + side, m - T / 2], [l + side + d, m - T / 2 + 1.5], [l + side + d, m + T / 2 - 1.5], [l + side, m + T / 2]]), [l + side, yf - 2], [l, yf], [l + a, yf], [l + a, end - 3], [l, end]];
+  const o = [...right, ...right.map(([x, y]) => [l - x, y]).reverse(), right[0]];
+  const crease = [y1, y2, yb, yf].map(y => [[0, y], [l, y]]);
+  for (const x of [0, l]) crease.push([[x, y1], [x, end]]);
+  const dy = 2 * h / side;
+  for (const x of [-h, l + h]) crease.push([[x, yb + dy], [x, yf - dy]]);
+  return finish([o, ...slots], crease);
+}
