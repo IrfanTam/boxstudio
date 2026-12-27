@@ -14,6 +14,8 @@ import { r, rsc, tuck, hsc, sleeve, tray, mailer, lidHeight, hardCase, layoutDra
 import { toSVG, toDXF, toPDF, toCSV, toSTL } from './export.js';
 import { enclosure, FACES } from './enclosure.js';
 import { MATERIALS, presetName, cost, rupiah, tiledPDF, tileCount, sheetPDF, printPDF } from './features.js';
+import { cmykPDF } from './cmyk.js';
+import { preflight } from './preflight.js';
 
 const $ = s => document.querySelector(s);
 const MODELS = {
@@ -363,6 +365,17 @@ function snapshot() {
   const bin = atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]);
   return { data: Uint8Array.from(bin, ch => ch.charCodeAt(0)), pxW: c.width, pxH: c.height };
 }
+/** Tampilkan hasil cek. Dengan `next`, ekspor berjalan jika aman atau user memilih tetap lanjut. */
+function check(d, panels, next) {
+  const issues = preflight(state.design, panels, d);
+  if (next && !issues.length) return next();
+  const box = $('#checkbox');
+  $('#checklist').replaceChildren(...(issues.length ? issues : ['Aman. Tidak ada masalah yang terdeteksi.']).map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  $('#checkgo').hidden = !next;
+  box.returnValue = '';
+  box.onclose = () => { if (box.returnValue === 'go') next(); };
+  box.showModal();
+}
 function guard(fn) {
   try { fn(); } catch (e) { $('#err').textContent = e.message; }
 }
@@ -462,7 +475,9 @@ function update() {
       const spec = [['Model', MODELS[p.type].name], ['Ukuran dalam P x L x T', `${p.L} x ${p.W} x ${p.H} mm`],
         ['Bahan', `${presetName(materials(), p.t)}, tebal ${p.t} mm`], ['Ukuran bahan', `${r(d.width)} x ${r(d.height)} mm`]];
       info += table([['Halaman A4', `${tileCount(d).total}`]]) + rab.html;
-      exports = [['PDF cetak (desain)', () => guard(() => download(`${name}_cetak.pdf`, designPDF(d, panels, name)))], ...drawingExports(d, name), sheetExport('Pola kemasan', spec, d, name), rabExport(rab.rows)];
+      exports = [['Cek sebelum cetak', () => check(d, panels)],
+        ['PDF cetak (desain)', () => check(d, panels, () => guard(() => download(`${name}_cetak.pdf`, designPDF(d, panels, name))))],
+        ['PDF CMYK (vektor)', () => check(d, panels, async () => { try { download(`${name}_cmyk.pdf`, await cmykPDF(d, state.design, panels, name)); } catch (e) { alert(e.message); } })], ...drawingExports(d, name), sheetExport('Pola kemasan', spec, d, name), rabExport(rab.rows)];
     } else if (state.mode === 'case') {
       const c = hardCase(p), d = layoutDrawing(c.layout);
       const area = { L: c.inner.L, W: c.inner.W };

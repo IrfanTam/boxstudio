@@ -11,7 +11,8 @@ Dibuat oleh **PT Visi Rekayasa Nusantara**.
 - **Kardus:** 6 model (RSC, tanpa tutup atas, mailer pengunci, tuck end, tutup-alas, sleeve), pratinjau lipat 3D, editor desain (teks, gambar, simbol kemasan, QR code), label sisi, dan area aman.
 - **Koper / hard case:** daftar potong panel, susunan di lembaran multiplex, layout busa.
 - **Casing elektronik:** alas dan tutup dengan lubang konektor, ekspor STL.
-- **Ekspor:** PDF (1:1, A4 bersambung, gambar kerja), DXF, SVG, CSV (RAB), STL.
+- **Cek sebelum cetak:** peringatan untuk teks atau gambar yang terlalu dekat garis potong/lipat, resolusi rendah, dan teks terlalu kecil.
+- **Ekspor:** PDF CMYK vektor, PDF (1:1, A4 bersambung, gambar kerja), DXF, SVG, CSV (RAB), STL.
 
 | Koper | Casing elektronik |
 | --- | --- |
@@ -41,4 +42,4 @@ Tes perhitungan: `npm test`
 ## Batasan
 
 - Pola dibuat dengan toleransi umum. Cetak dan rakit satu sampel sebelum produksi.
-- Warna PDF cetak masih RGB.
+- "PDF cetak (desain)" berwarna RGB. Untuk percetakan gunakan "PDF CMYK (vektor)"; konversi warnanya pendekatan tanpa profil ICC, jadi minta proof dulu.
