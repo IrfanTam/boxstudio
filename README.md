@@ -21,6 +21,13 @@ Dibuat oleh **PT Visi Rekayasa Nusantara**.
 
 Electron, Three.js, manifold-3d (operasi solid di WebAssembly), esbuild. Penulis PDF, DXF, SVG, dan STL dibuat sendiri. Deteksi panel dan lipatan 3D dihitung langsung dari garis potong dan lipat.
 
+## Unduh
+
+Installer ada di halaman [Releases](https://github.com/IrfanTam/boxstudio/releases/latest). Kalau muncul peringatan saat pertama dibuka:
+
+- **Windows:** klik **More info**, lalu **Run anyway**.
+- **Mac:** buka aplikasinya sekali, lalu **System Settings** → **Privacy & Security** → **Open Anyway**.
+
 ## Menjalankan
 
 Perlu Node.js. Di Windows, jalankan lewat Git Bash.
@@ -35,4 +42,3 @@ Tes perhitungan: `npm test`
 
 - Pola dibuat dengan toleransi umum. Cetak dan rakit satu sampel sebelum produksi.
 - Warna PDF cetak masih RGB.
-- Installer belum ditandatangani, dan versi Windows serta Mac belum diuji di perangkat asli.
