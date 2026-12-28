@@ -84,6 +84,11 @@ export function foldTree(panels, type) {
   const done = new Set();
   const rank = i => [new Set(panels[i].links.map(l => l.to)).size, Math.round(panels[i].area), panels[i].box.y];
   const order = panels.map((_, i) => i).sort((a, b) => { const x = rank(a), y = rank(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; });
+  if (type === 'snap') {
+    // sisi depan = dinding ketiga dari kiri; produk biasanya didesain di sisi ini
+    const walls = panels.map((_, i) => i).filter(i => rank(i)[0] >= 3).sort((a, b) => panels[a].box.x - panels[b].box.x);
+    if (walls[2] !== undefined) order.unshift(walls[2]);
+  }
   const roots = [];
   for (const r of order) {
     if (done.has(r)) continue;
@@ -112,13 +117,21 @@ export function foldTree(panels, type) {
     }
   }
   if (!BASE_ROOT.includes(type)) {
-    orderFlaps(panels);
+    orderFlaps(panels, type);
     // lidah = tekukan di ujung tutup, harus masuk ke dalam dinding
     // lidah lem: sempit, menempel di balik dinding seberang
     for (const p of panels) p.glue = p.parent !== null && p.hinge.vertical && p.box.w <= 40 && !panels.some(c => c.parent === panels.indexOf(p));
     for (const p of panels) p.tongue = p.parent !== null && !p.hinge.vertical && panels[p.parent].parent !== null && !panels[p.parent].hinge.vertical;
   }
   if (BASE_ROOT.includes(type)) layerFlaps(panels);
+  // berapa lembar bahan yang ada di luar panel ini setelah dirakit
+  const below = p => { const q = panels[p.parent].box; return p.box.y + p.box.h / 2 > q.y + q.h / 2; };
+  const flaps = panels.filter(p => p.parent !== null && !p.hinge.vertical && !p.tongue);
+  for (const p of panels) {
+    if (BASE_ROOT.includes(type)) p.layer = p.flip ? -p.depth : p.depth;
+    else if (p.glue || p.tongue) p.layer = 1;
+    else p.layer = flaps.includes(p) ? Math.max(...flaps.filter(q => below(q) === below(p)).map(q => q.stage)) - p.stage : 0;
+  }
   return roots;
 }
 
@@ -136,7 +149,7 @@ function layerFlaps(panels) {
 }
 
 // Tutup kecil harus melipat lebih dulu dari tutup besar, supaya tidak saling tembus.
-function orderFlaps(panels) {
+function orderFlaps(panels, type) {
   const flaps = panels.map((p, i) => ({ p, i })).filter(({ p }) => p.parent !== null && !p.hinge.vertical && p.stage === 2);
   if (!flaps.length) return;
   const hasTongue = i => panels.some(p => p.parent === i);
@@ -148,6 +161,11 @@ function orderFlaps(panels) {
     // tuck end: tutup berlidah terakhir. Lainnya: yang sempit dulu; kalau sama lebar, selang-seling.
     const minor = tucked ? !hasTongue(i) : uneven ? p.box.w < widest - 8 : walls.indexOf(p.parent) % 2 === 1;
     if (minor) p.stage = 1;
+  }
+  if (type === 'snap') {
+    // dasar: sisi depan bertakik dulu, lalu samping, terakhir lidah sisi belakang
+    const front = panels.find(p => p.parent === null), y = front.box.y + front.box.h / 2;
+    for (const { p } of flaps) if (p.box.y > y) p.stage = panels[p.parent] === front ? 1 : p.parent === walls[0] ? 3 : 2;
   }
 }
 

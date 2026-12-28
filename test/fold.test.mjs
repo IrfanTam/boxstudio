@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import * as g from '../src/geometry.js';
 import { findPanels, foldTree, foldMatrices } from '../src/fold.js';
 
-const cases = { rsc: [13, [300, 200, 150, 3]], hsc: [9, [300, 200, 150, 3]], sleeve: [5, [100, 150, 40, 0.4]], tuck: [13, [60, 40, 120, 0.4]], tray: [18, [200, 120, 60, 0.5]], mailer: [15, [250, 180, 50, 1.5]] };
+const cases = { snap: [13, [120, 80, 160, 1.5]], rsc: [13, [300, 200, 150, 3]], hsc: [9, [300, 200, 150, 3]], sleeve: [5, [100, 150, 40, 0.4]], tuck: [13, [60, 40, 120, 0.4]], tray: [18, [200, 120, 60, 0.5]], mailer: [15, [250, 180, 50, 1.5]] };
 for (const [type, [count, [L, W, H, t]]] of Object.entries(cases)) test(type, () => {
   const panels = findPanels(g[type]({ L, W, H, t }));
   assert.equal(panels.length, count);
@@ -22,7 +22,7 @@ for (const [type, [count, [L, W, H, t]]] of Object.entries(cases)) test(type, ()
 
 // sisi cetak (+z pada lembaran) harus menghadap ke luar box
 test('desain berada di luar box', () => {
-  for (const [type, args] of [['rsc', [300, 200, 150, 3]], ['tuck', [60, 40, 120, 0.4]], ['sleeve', [100, 150, 40, 0.4]]]) {
+  for (const [type, args] of [['rsc', [300, 200, 150, 3]], ['snap', [120, 80, 160, 1.5]], ['tuck', [60, 40, 120, 0.4]], ['sleeve', [100, 150, 40, 0.4]]]) {
     const [L, W, H, t] = args, panels = findPanels(g[type]({ L, W, H, t }));
     const [root] = foldTree(panels, type), m = foldMatrices(panels, 1), c = panels[root].box;
     const depth = type === 'sleeve' ? H : W;

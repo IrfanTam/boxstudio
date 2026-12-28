@@ -22,7 +22,13 @@ async function write() {
 }
 export async function save(id, data) {
   await list();
-  cache = [{ id, updated: Date.now(), data }, ...cache.filter(p => p.id !== id)].slice(0, 30);
+  cache = [{ id, updated: Date.now(), data }, ...cache.filter(p => p.id !== id)].slice(0, 60);
+  await write();
+}
+/** Ganti satu proyek dengan beberapa proyek pada urutan dan waktu yang sama. */
+export async function replace(id, entries) {
+  await list();
+  cache = cache.flatMap(p => (p.id === id ? entries.map(e => ({ ...e, updated: p.updated })) : [p]));
   await write();
 }
 export async function remove(id) {

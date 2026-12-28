@@ -1,15 +1,5 @@
 import { r } from './geometry.js';
-
-// Nilai awal yang umum; sesuaikan dengan hasil sampel dari vendor.
-export const MATERIALS = {
-  carton: (() => {
-    const flute = [['E-flute (1,5 mm)', 1.5], ['B-flute (3 mm)', 3], ['C-flute (4 mm)', 4], ['BC double wall (7 mm)', 7]];
-    const thin = [['Ivory 310 gsm (0,4 mm)', 0.4], ['Duplex 400 gsm (0,5 mm)', 0.5], ['E-flute (1,5 mm)', 1.5]];
-    return { rsc: flute, hsc: flute, mailer: flute, tuck: thin, tray: thin, sleeve: thin };
-  })(),
-  case: [['Multiplex 9 mm', 9], ['Multiplex 12 mm', 12], ['Multiplex 15 mm', 15], ['Akrilik 5 mm', 5]],
-};
-export const presetName = (list, t) => list.find(m => m[1] === t)?.[0] ?? 'Kustom';
+import { shape, extent } from './dims.js';
 
 /** Estimasi biaya. unit = pemakaian bahan per 1 produk (m², lembar, atau kg). */
 export function cost({ unit, unitLabel, price, qty, waste, other }) {
@@ -65,6 +55,14 @@ function pen(pageH) {
     line(pts, kind = 'black') {
       const style = { cut: '0.88 0 0 RG [] 0 d 0.7 w', crease: '0 0.34 0.85 RG [8 4] 0 d 0.7 w', black: '0 0 0 RG [] 0 d 0.5 w' }[kind];
       ops.push(`${style} ${pts.map((p, i) => `${X(p[0])} ${Y(p[1])} ${i ? 'l' : 'm'}`).join(' ')} S`);
+    },
+    dim(q, size, place) {
+      const s = shape(q, size), k = place.s, at = ([x, y]) => [place.x + x * k, place.y + y * k];
+      for (const l of s.lines) ops.push(`0 0 0 RG [] 0 d 0.35 w ${l.map(at).map((p, i) => `${X(p[0])} ${Y(p[1])} ${i ? 'l' : 'm'}`).join(' ')} S`);
+      for (const a of s.arrows) ops.push(`0 g ${a.map(at).map((p, i) => `${X(p[0])} ${Y(p[1])} ${i ? 'l' : 'm'}`).join(' ')} f`);
+      // titik tengah teks -> titik awal baris dasar
+      const pt = size * k * MM * 1.35, half = s.w * k / 2, low = size * k * 0.48, [x, y] = at([s.x, s.y]);
+      ops.push(s.rot ? `0 g BT /F1 ${f(pt)} Tf 0 1 -1 0 ${X(x + low)} ${Y(y + half)} Tm (${s.text}) Tj ET` : `0 g BT /F1 ${f(pt)} Tf ${X(x - half)} ${Y(y + low)} Td (${s.text}) Tj ET`);
     },
     text(x, y, s, size = 9) { ops.push(`0 g BT /F1 ${size} Tf ${X(x)} ${Y(y)} Td (${esc(s)}) Tj ET`); },
     clip(x, y, w, h) { ops.push(`q ${X(x)} ${Y(y + h)} ${f(w * MM)} ${f(h * MM)} re W n`); },
@@ -145,6 +143,45 @@ export function sheetPDF({ title, project, company, date, rows, drawing, image }
     g.text(12, H - 11, 'Merah: potong. Biru putus-putus: lipat / batas lembaran. Gambar pola tidak berskala 1:1.', 7);
   }
   g.text(204, H - 11, 'Dibuat dengan BoxStudio - PT Visi Rekayasa Nusantara', 7);
+  return makePDF([{ w: W, h: H, content: g.content(), image }]);
+}
+
+const SCALES = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50];
+/** Gambar dimensi A3: pola dengan ukuran tiap panel, flap, dan lubang. dimsFor(size) menghitung dimensi. */
+export function dimensionPDF({ d, dimsFor, title, project, company, date, rows, image }) {
+  const W = 420, H = 297, m = 10, block = 44, g = pen(H);
+  const area = { x: m + 4, y: m + 4, w: W - 2 * m - 8, h: H - 2 * m - block - 8 };
+  // skala bulat terbesar yang memuat pola beserta dimensinya; angka tetap 2,6 mm di kertas
+  let n, dims, size, e;
+  for (n of SCALES) {
+    size = 2.6 * n;
+    dims = dimsFor(size); e = extent(d, dims, size);
+    if ((e.x1 - e.x0) / n <= area.w && (e.y1 - e.y0) / n <= area.h) break;
+  }
+  const place = { s: 1 / n, x: area.x + (area.w - (e.x1 - e.x0) / n) / 2 - e.x0 / n, y: area.y + (area.h - (e.y1 - e.y0) / n) / 2 - e.y0 / n };
+  const mv = l => l.map(([x, y]) => [place.x + x / n, place.y + y / n]);
+  d.crease.forEach(l => g.line(mv(l), 'crease'));
+  d.cut.forEach(l => g.line(mv(l), 'cut'));
+  for (const q of dims) g.dim(q, size, place);
+  // kepala gambar
+  const y = H - m - block, x1 = 74, x2 = 180;
+  g.line([[m, m], [W - m, m], [W - m, H - m], [m, H - m], [m, m]]);
+  g.line([[m, y], [W - m, y]]);
+  for (const x of [x1, x2]) g.line([[x, y], [x, H - m]]);
+  if (image) {
+    const s = Math.min((x1 - m - 4) / image.pxW, (block - 4) / image.pxH);
+    g.image(m + (x1 - m - image.pxW * s) / 2, y + (block - image.pxH * s) / 2, image.pxW * s, image.pxH * s);
+  }
+  g.text(x1 + 4, y + 9, project || 'Tanpa nama', 15);
+  g.text(x1 + 4, y + 16, title, 10);
+  g.text(x1 + 4, y + 23, company || '-', 9);
+  g.text(x1 + 4, y + 31, `Skala 1:${String(n).replace('.', ',')} (A3)    Satuan: mm    Tanggal: ${date}`, 9);
+  g.text(x1 + 4, y + 39, 'Merah: potong. Biru putus-putus: lipat.', 8);
+  rows.slice(0, 10).forEach(([k, v], i) => {
+    const x = x2 + 4 + Math.floor(i / 5) * 112, ry = y + 8 + (i % 5) * 7.6;
+    g.text(x, ry, k, 8);
+    g.text(x + 40, ry, v, 9);
+  });
   return makePDF([{ w: W, h: H, content: g.content(), image }]);
 }
 

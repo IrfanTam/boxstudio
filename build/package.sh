@@ -11,7 +11,7 @@ D=/tmp/deb; rm -rf $D; mkdir -p $D/DEBIAN $D/opt $D/usr/bin $D/usr/share/applica
 cp -a dist/BoxStudio-linux-x64 $D/opt/BoxStudio; ln -s /opt/BoxStudio/BoxStudio $D/usr/bin/boxstudio
 python3 -c "from PIL import Image;Image.open('build/icon.png').resize((512,512)).save('$D/usr/share/icons/hicolor/512x512/apps/boxstudio.png')"
 printf '[Desktop Entry]\nName=BoxStudio\nExec=/opt/BoxStudio/BoxStudio\nIcon=boxstudio\nType=Application\nCategories=Graphics;Engineering;\n' > $D/usr/share/applications/boxstudio.desktop
-printf 'Package: boxstudio\nVersion: 1.0.0\nArchitecture: amd64\nMaintainer: PT Visi Rekayasa Nusantara\nDepends: libgtk-3-0, libnss3, libasound2 | libasound2t64, libgbm1\nDescription: Desain kardus, hard case, dan casing\n' > $D/DEBIAN/control
+printf 'Package: boxstudio\nVersion: 1.1.0\nArchitecture: amd64\nMaintainer: PT Visi Rekayasa Nusantara\nDepends: libgtk-3-0, libnss3, libasound2 | libasound2t64, libgbm1\nDescription: Desain kardus, hard case, dan casing\n' > $D/DEBIAN/control
 printf '#!/bin/sh\nchmod 4755 /opt/BoxStudio/chrome-sandbox\n' > $D/DEBIAN/postinst; chmod 755 $D/DEBIAN/postinst; chmod -R go+rX $D
 dpkg-deb --root-owner-group -Zxz --build $D out/BoxStudio-Linux.deb >/dev/null; echo deb $?
 for a in arm64 x64; do
