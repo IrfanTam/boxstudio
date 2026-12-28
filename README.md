@@ -8,6 +8,8 @@ Dibuat oleh **PT Visi Rekayasa Nusantara**.
 
 ## Fitur
 
+Satu proyek berisi satu jenis desain, dipilih di awal. Pengaturan dan ekspornya mengikuti jenis itu.
+
 - **Kardus:** 7 model (RSC, tanpa tutup atas, mailer pengunci, dasar mengunci, tuck end, tutup-alas, sleeve), pratinjau lipat 3D, editor desain (teks, gambar, simbol kemasan, QR code), label sisi, dan area aman.
 - **Koper / hard case:** daftar potong panel, susunan di lembaran multiplex, layout busa.
 - **Casing elektronik:** alas dan tutup dengan lubang konektor, ekspor STL.

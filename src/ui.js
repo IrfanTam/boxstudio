@@ -18,6 +18,7 @@ import { cmykPDF } from './cmyk.js';
 import { preflight } from './preflight.js';
 import { dimensions, rectDimensions, dimSize, mm } from './dims.js';
 import { icon, fillIcons, toast } from './icons.js';
+import { split, KINDS } from './split.js';
 
 const $ = s => document.querySelector(s);
 const MODELS = {
@@ -29,7 +30,9 @@ const MODELS = {
   tray: { name: 'Tutup-alas (box sepatu)', short: 'Tutup-alas', draw: tray, size: { L: 200, W: 120, H: 60, t: 0.5 } },
   sleeve: { name: 'Sleeve / selongsong', short: 'Sleeve', draw: sleeve, size: { L: 100, W: 150, H: 40, t: 0.4 } },
 };
+const ICONS = { carton: 'box', case: 'case', enc: 'chip' };
 const state = {
+  single: true, // satu proyek hanya satu jenis
   mode: 'carton',
   design: { bg: KRAFT, faces: {}, items: [] },
   project: { name: 'Box 1', company: 'PT Visi Rekayasa Nusantara' },
@@ -625,11 +628,10 @@ fillIcons(document);
 
 function setMode(m) {
   state.mode = m;
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('#kind').innerHTML = `${icon(ICONS[m])}${KINDS[m]}`;
   buildForm();
   update();
 }
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => setMode(b.dataset.m));
 $('#angle').oninput = update;
 $('#fold').oninput = () => { if (state.mode === 'carton' && flat) showCarton(); };
 $('#logo').src = $('#logo2').src = $('#logo3').src = logo;
@@ -652,12 +654,17 @@ function loadProject(data) {
     setMode(data.mode);
 }
 $('#file').onchange = async e => {
-  try { openProject(JSON.parse(await e.target.files[0].text())); } catch { $('#err').textContent = 'File proyek tidak valid'; }
+  try {
+    const [main, ...others] = split(JSON.parse(await e.target.files[0].text()), JSON.parse(defaults));
+    openProject(main);
+    for (const d of others) await projects.save(newId(), JSON.stringify(d));
+    if (others.length) { await projects.save(projectId, JSON.stringify(state)); toast(`File ini berisi ${others.length + 1} jenis desain. Jenis lainnya ada di Proyek terakhir.`); }
+  } catch { $('#err').textContent = 'File proyek tidak valid'; }
   e.target.value = '';
 };
 const defaults = JSON.stringify(state);
-const KINDS = { carton: 'Kardus / karton', case: 'Koper / hard case', enc: 'Casing elektronik' };
-function openProject(data, id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`) {
+const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+function openProject(data, id = newId()) {
   ready = false;
   $('#menu').hidden = true;
   loadProject(data);
@@ -671,6 +678,11 @@ function openProject(data, id = `${Date.now()}-${Math.random().toString(36).slic
 async function showMenu() {
   commit();
   ready = false;
+  for (const p of [...await projects.list()]) {
+    let parts;
+    try { parts = split(JSON.parse(p.data), JSON.parse(defaults)); } catch { continue; }
+    if (parts.length > 1) await projects.replace(p.id, parts.map((d, i) => ({ id: i ? newId() : p.id, data: JSON.stringify(d) })));
+  }
   const saved = await projects.list();
   const cards = saved.map(p => {
     let data;
@@ -687,6 +699,7 @@ async function showMenu() {
       if (p.id === projectId) projectId = null;
       showMenu();
     });
+    card.innerHTML = icon(ICONS[data.mode] ?? 'box');
     card.append(name, info, del);
     card.onclick = () => { try { openProject(data, p.id); } catch { info.textContent = 'File proyek rusak'; } };
     return card;
