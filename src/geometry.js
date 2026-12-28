@@ -54,6 +54,42 @@ export function tuck({ L, W, H, t, glue = 15, tongue = 15 }) {
   return finish([o], crease);
 }
 
+/** Box dasar mengunci (snap-lock 1-2-3) dengan tutup selip. Urutan sisi: belakang, samping, depan, samping. */
+export function snap({ L, W, H, t, glue = 15, tongue = 15 }) {
+  // dasar berlapis dua di atas ketebalan tutup
+  const l = L + t, w = W + t, h = H + 2 * t;
+  const [x1, x2, x3, x4, x5] = [glue, glue + l, glue + l + w, glue + 2 * l + w, glue + 2 * l + 2 * w];
+  const T = Math.min(tongue, w * 0.8), c = Math.min(8, T * 0.6, l / 4);
+  const top = Math.min(w * 0.62, l / 2), k = Math.min(1 + t, w / 10);
+  // dasar: sisi depan bertakik, dua sisi samping, lalu lidah sisi belakang masuk ke takik
+  const front = w * 0.65, side = Math.min(w * 0.625, l * 0.48), back = w * 0.625;
+  const notch = Math.min(w * 0.21, 30), nw = l * 0.6, tw = l * 0.5, sh = back - Math.max(notch, w * 0.21) - Math.min(2, w * 0.02);
+  const y = h, g = Math.min(8, h / 4);
+  const o = [[x1, 0], [x1, -w], [x1 + 1, -w], [x1 + 1, -w - T + c], [x1 + 1 + c, -w - T], [x2 - 1 - c, -w - T], [x2 - 1, -w - T + c], [x2 - 1, -w], [x2, -w], [x2, 0],
+    [x2 + k, 0], [x2 + k, -top], [x2 + w * 0.52, -top], [x3, 0], [x4, 0], [x5 - w * 0.52, -top], [x5 - k, -top], [x5 - k, 0], [x5, 0],
+    [x5, y], [x5 - k, y], [x5 - k, y + side], [x5 - w * 0.38, y + side], [x5 - w * 0.38, y + side * 0.65], [x4, y],
+    [x4 - k, y], [x4 - k, y + front], [x3 + (l + nw) / 2, y + front], [x3 + (l + nw) / 2, y + front - notch], [x3 + (l - nw) / 2, y + front - notch], [x3 + (l - nw) / 2, y + front], [x3 + k, y + front], [x3 + k, y],
+    [x3, y], [x2 + w * 0.38, y + side * 0.65], [x2 + w * 0.38, y + side], [x2 + k, y + side], [x2 + k, y], [x2, y],
+    [x1 + (l + tw) / 2, y + sh], [x1 + (l + tw) / 2, y + back], [x1 + (l - tw) / 2, y + back], [x1 + (l - tw) / 2, y + sh], [x1, y],
+    [0, y - g], [0, g], [x1, 0]];
+  const crease = [x1, x2, x3, x4].map(x => [[x, 0], [x, y]]);
+  crease.push([[x1, 0], [x2, 0]], [[x2 + k, 0], [x3, 0]], [[x4, 0], [x5 - k, 0]], [[x1 + 1, -w], [x2 - 1, -w]],
+    [[x1, y], [x2, y]], [[x2 + k, y], [x3, y]], [[x3 + k, y], [x4 - k, y]], [[x4, y], [x5 - k, y]]);
+  return finish([o], crease);
+}
+
+/** Ukuran sisi dari garis lipat ke garis lipat, seperti yang tertulis di gambar dimensi. */
+export function panelSize(type, { L, W, H, t }) {
+  const add = { rsc: [1, 1, 2], hsc: [1, 1, 1], tuck: [1, 1, 1], snap: [1, 1, 2], sleeve: [1, 0, 1], mailer: [3, 1, 1], tray: [2, 2, 1] }[type];
+  return [L, W, H].map((v, i) => r(v + add[i] * t));
+}
+
+/** Ukuran luar perkiraan setelah dirakit; null bila model memakai dinding ganda. */
+export function outerSize(type, { L, W, H, t }) {
+  const layers = { rsc: [2, 2, 4], hsc: [2, 2, 2], tuck: [2, 2, 2], snap: [2, 2, 3], sleeve: [2, 0, 2] }[type];
+  return layers ? [L, W, H].map((v, i) => r(v + layers[i] * t)) : null;
+}
+
 /** Hard case dari lembaran (multiplex), sambungan butt joint. */
 export function hardCase({ L, W, H, foam, t, lid, kerf = 3, sheetW = 2440, sheetH = 1220 }) {
   const inner = { L: L + 2 * foam, W: W + 2 * foam, H: H + 2 * foam };

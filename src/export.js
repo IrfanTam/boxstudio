@@ -1,3 +1,5 @@
+import { shape } from './dims.js';
+
 const f = n => +n.toFixed(3);
 
 export function toSVG(d) {
@@ -8,8 +10,9 @@ export function toSVG(d) {
 </svg>`;
 }
 
-/** DXF R12, layer CUT (merah) dan CREASE (biru). Sumbu Y dibalik ke konvensi CAD. */
-export function toDXF(d) {
+/** DXF R12, layer CUT (merah) dan CREASE (biru). Sumbu Y dibalik ke konvensi CAD.
+ * Dengan dims, ditambah layer DIMENSI (garis, panah, angka) yang bisa dimatikan sebelum memotong. */
+export function toDXF(d, dims = [], size = 5) {
   const out = [0, 'SECTION', 2, 'ENTITIES'];
   const add = (lines, layer, color) => {
     for (const l of lines) for (let i = 1; i < l.length; i++) {
@@ -20,6 +23,13 @@ export function toDXF(d) {
   };
   add(d.cut, 'CUT', 1);
   add(d.crease, 'CREASE', 5);
+  const pt = (code, [x, y]) => [code, f(x), code + 10, f(d.height - y)];
+  for (const q of dims) {
+    const s = shape(q, size);
+    add(s.lines, 'DIMENSI', 7);
+    for (const [a, b, c] of s.arrows) out.push(0, 'SOLID', 8, 'DIMENSI', 62, 7, ...pt(10, a), ...pt(11, b), ...pt(12, c), ...pt(13, c));
+    out.push(0, 'TEXT', 8, 'DIMENSI', 62, 7, ...pt(10, [s.x, s.y]), 40, f(size), 1, s.text, 50, s.rot, 72, 1, ...pt(11, [s.x, s.y]), 73, 2);
+  }
   out.push(0, 'ENDSEC', 0, 'EOF');
   return out.join('\n') + '\n';
 }

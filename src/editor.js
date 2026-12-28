@@ -3,6 +3,8 @@ import { inside } from './fold.js';
 import { panelNames, SAFE, SYMBOLS, qrImage } from './extras.js';
 import { paint, center, anchor, image, emptyDesign, cleanDesign, KRAFT } from './design.js';
 import { r } from './geometry.js';
+import { dimensions, shape } from './dims.js';
+import { icon, toast } from './icons.js';
 
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 
@@ -16,9 +18,12 @@ export function createEditor(host, onChange) {
 
   let design = emptyDesign(), panels = [], d = null, sel = null, face = null, view = { s: 1, x: 0, y: 0 }, drag = null;
   let zoom = 1, pan = [0, 0], guides = [], clip = null, names = [];
-  const show = { labels: true, safe: true };
+  const show = { labels: true, safe: true, dims: true };
 
   const button = (text, fn, title) => el('button', { type: 'button', textContent: text, onclick: fn, title: title ?? text });
+  // tombol bergambar; tanpa teks berarti hanya ikon
+  const tool = (name, text, fn, title) => { const b = button('', fn, title ?? text); b.innerHTML = icon(name); if (text) b.append(text); b.setAttribute('aria-label', title ?? text); return b; };
+  const cut = () => el('span', { className: 'cut' });
   function add(it) {
     if (!panels.length) return;
     const big = face ?? panels.reduce((b, p, i) => (p.area > panels[b].area ? i : b), 0);
@@ -31,24 +36,24 @@ export function createEditor(host, onChange) {
   }
   const base = () => Math.min(...panels.map(p => Math.max(p.box.w, p.box.h)).sort((a, b) => b - a).slice(0, 2));
   bar.append(
-    button('+ Teks', () => add({ type: 'text', text: 'Nama Produk', size: r(base() / 10), bold: true })),
-    button('+ Kotak', () => add({ type: 'rect', w: r(base() / 2), h: r(base() / 4), fill: '#3b82f6' })),
-    button('+ Lingkaran', () => add({ type: 'ellipse', w: r(base() / 3), h: r(base() / 3), fill: '#f59e0b' })),
-    button('+ Gambar / logo', () => file.click()),
-    symbolSelect(), button('+ QR code', () => askQR()),
-    toggle('Label sisi', 'labels'), toggle('Area aman', 'safe'),
-    button('−', () => zoomBy(1 / 1.3), 'Perkecil tampilan'), button('+', () => zoomBy(1.3), 'Perbesar tampilan'),
-    button('Pas layar', () => { zoom = 1; pan = [0, 0]; draw(); }),
-    button('Hapus semua desain', () => { Object.assign(design, emptyDesign()); sel = face = null; changed(true); }, 'Bisa dikembalikan dengan Undo'));
+    tool('text', 'Teks', () => add({ type: 'text', text: 'Nama Produk', size: r(base() / 10), bold: true }), 'Tambah teks'),
+    tool('image', 'Gambar', () => file.click(), 'Tambah gambar atau logo'),
+    tool('rect', 'Kotak', () => add({ type: 'rect', w: r(base() / 2), h: r(base() / 4), fill: '#3b82f6' }), 'Tambah kotak'),
+    tool('ellipse', 'Lingkaran', () => add({ type: 'ellipse', w: r(base() / 3), h: r(base() / 3), fill: '#f59e0b' }), 'Tambah lingkaran'),
+    symbolSelect(), tool('qr', 'QR code', () => askQR(), 'Tambah QR code'), cut(),
+    toggle('Dimensi', 'dims'), toggle('Label sisi', 'labels'), toggle('Area aman', 'safe'), cut(),
+    tool('minus', '', () => zoomBy(1 / 1.3), 'Perkecil tampilan'), tool('plus', '', () => zoomBy(1.3), 'Perbesar tampilan'),
+    tool('fit', '', () => { zoom = 1; pan = [0, 0]; draw(); }, 'Pas layar'), cut(),
+    tool('trash', '', () => { Object.assign(design, emptyDesign()); sel = face = null; changed(true); }, 'Hapus semua desain (bisa diurungkan)'));
   function toggle(label, key) {
-    const wrap = el('label', { textContent: label }), c = el('input', { type: 'checkbox', checked: true });
+    const wrap = el('label', { textContent: label, className: 'check' }), c = el('input', { type: 'checkbox', checked: true });
     c.onchange = () => { show[key] = c.checked; refreshProps(); draw(); };
     wrap.prepend(c);
     return wrap;
   }
   function symbolSelect() {
     const s = el('select', { id: 'symbols', title: 'Tambah simbol kemasan' });
-    s.add(new Option('+ Simbol…', ''));
+    s.add(new Option('Simbol', ''));
     for (const name of Object.keys(SYMBOLS)) s.add(new Option(name, name));
     s.onchange = () => {
       const src = SYMBOLS[s.value];
@@ -65,7 +70,7 @@ export function createEditor(host, onChange) {
     const text = qr.querySelector('input').value.trim();
     if (qr.returnValue !== 'ok' || !text) return;
     try { const src = await qrImage(text); const s = r(base() / 3); add({ type: 'image', src, w: s, h: s }); }
-    catch { alert('Teks terlalu panjang untuk QR code'); }
+    catch { toast('Teks terlalu panjang untuk QR code'); }
   };
   // teks dan gambar harus berada di dalam area aman sisinya
   function unsafe() {
@@ -81,7 +86,7 @@ export function createEditor(host, onChange) {
     if (f) addFile(f);
   };
   function addFile(f) {
-    if (f.size > 8e6) return alert('Ukuran gambar maksimal 8 MB');
+    if (f.size > 8e6) return toast('Ukuran gambar maksimal 8 MB');
     const reader = new FileReader();
     reader.onload = () => {
       const img = image(reader.result, () => {
@@ -140,7 +145,7 @@ export function createEditor(host, onChange) {
         button('Ikut warna dasar', () => { delete design.faces[face]; changed(true); }));
       props.append(field('Warna dasar', 'color', design.bg, v => { design.bg = v; }),
         button('Kraft cokelat', () => { design.bg = KRAFT; changed(true); }),
-        el('span', { className: 'hint', textContent: 'Klik sisi untuk memberi warna. Klik elemen untuk mengubahnya.' }));
+        el('span', { className: 'hint', textContent: 'Klik sisi atau elemen untuk mengubahnya' }));
     }
   }
   const refreshLater = () => setTimeout(() => { refreshProps(); draw(); });
@@ -174,10 +179,11 @@ export function createEditor(host, onChange) {
     e.preventDefault();
   });
   function zoomBy(k, at) {
+    const shift = show.dims ? 15 : 0;
     const next = Math.min(8, Math.max(0.5, zoom * k)), ratio = next / zoom;
     const [cx, cy] = at ?? [stage.clientWidth / 2, stage.clientHeight / 2];
-    pan = [cx - (cx - view.x) * ratio - (stage.clientWidth - d.width * view.s * ratio) / 2,
-      cy - (cy - view.y) * ratio - ((stage.clientHeight - d.height * view.s * ratio) / 2 - 6)];
+    pan = [cx - (cx - view.x) * ratio - ((stage.clientWidth - d.width * view.s * ratio) / 2 - shift),
+      cy - (cy - view.y) * ratio - ((stage.clientHeight - d.height * view.s * ratio) / 2 - shift)];
     zoom = next;
     draw();
   }
@@ -205,8 +211,10 @@ export function createEditor(host, onChange) {
     if (!d || !W || !H) return;
     canvas.width = W * ratio; canvas.height = H * ratio;
     canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
-    const s = Math.min((W - 50) / d.width, (H - 50) / d.height) * zoom;
-    view = { s, x: (W - d.width * s) / 2 + pan[0], y: (H - d.height * s) / 2 - 6 + pan[1] };
+    // dimensi butuh ruang di luar pola: kiri/atas 40 px, kanan/bawah 70 px
+    const room = show.dims ? [110, 100] : [40, 40], shift = show.dims ? 15 : 0;
+    const s = Math.min((W - room[0]) / d.width, (H - room[1]) / d.height) * zoom;
+    view = { s, x: (W - d.width * s) / 2 - shift + pan[0], y: (H - d.height * s) / 2 - shift + pan[1] };
     const ctx = canvas.getContext('2d');
     ctx.setTransform(s * ratio, 0, 0, s * ratio, view.x * ratio, view.y * ratio);
     paint(ctx, design, panels);
@@ -227,12 +235,32 @@ export function createEditor(host, onChange) {
       // ukuran huruf tetap di layar; dilewati bila sisinya terlalu kecil
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
       panels.forEach((p, i) => {
-        const { x, y, w, h } = p.box, size = `${Math.round(w)} × ${Math.round(h)}`;
+        // sisi ujung memuat angka kedalaman, jadi namanya hanya muncul saat dimensi dimatikan
+        if (show.dims && p.parent !== null && p.links.length === 1) return;
+        const { x, y, w, h } = p.box, size = show.dims ? '' : `${Math.round(w)} × ${Math.round(h)}`;
         ctx.font = `${11 / s}px system-ui`;
         if (Math.max(ctx.measureText(names[i]).width, ctx.measureText(size).width) > w - 4 / s || h * s < 30) return;
         ctx.lineWidth = 3 / s; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.fillStyle = '#111827';
-        [names[i], size].forEach((t, k) => { const ty = y + h - (17 - k * 13) / s; ctx.strokeText(t, x + w / 2, ty); ctx.fillText(t, x + w / 2, ty); });
+        [names[i], size].forEach((t, k) => { const ty = y + h - ((show.dims ? 8 : 17) - k * 13) / s; if (!t) return; ctx.strokeText(t, x + w / 2, ty); ctx.fillText(t, x + w / 2, ty); });
       });
+    }
+    if (show.dims) {
+      const size = 7.6 / s;
+      ctx.font = `${size * 1.35}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      const parts = dimensions(d, panels, size).map(q => shape(q, size));
+      ctx.strokeStyle = ctx.fillStyle = '#111827'; ctx.lineWidth = 0.8 / s;
+      for (const q of parts) {
+        for (const [a, b] of q.lines) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+        for (const [a, b, c] of q.arrows) { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.fill(); }
+      }
+      ctx.lineWidth = 3 / s; ctx.strokeStyle = 'rgba(255,255,255,.9)';
+      for (const q of parts) {
+        ctx.save();
+        ctx.translate(q.x, q.y); ctx.rotate(-q.rot * Math.PI / 180);
+        ctx.strokeText(q.text, 0, 0); ctx.fillText(q.text, 0, 0);
+        ctx.restore();
+      }
     }
     refreshWarning();
     if (face !== null && panels[face]) lines([[...panels[face].pts, panels[face].pts[0]]], '#16a34a', [3, 2]);
@@ -244,9 +272,6 @@ export function createEditor(host, onChange) {
       ctx.fillStyle = '#111827';
       for (const [x, y] of [h.turn, h.size]) ctx.fillRect(x - 5 / s, y - 5 / s, 10 / s, 10 / s);
     }
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.fillStyle = '#1d232b'; ctx.font = '12px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(`${r(d.width)} x ${r(d.height)} mm`, W / 2, H - 8);
   }
   let timer;
   function changed(panel) {

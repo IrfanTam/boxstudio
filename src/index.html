@@ -2,75 +2,110 @@
 <html lang="id"><head><meta charset="utf-8"><title>BoxStudio</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'">
 <style>
-*{box-sizing:border-box}html,body{margin:0;height:100%;font:13px system-ui,sans-serif;background:#eef0f3;color:#1d232b}
-body{display:grid;grid-template:48px 1fr/320px 1fr}
-header{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:0 14px;background:#1f2a37;color:#fff}
-header .brand b{font-size:16px}
-button{font:inherit;padding:6px 12px;border:1px solid #c7ccd4;border-radius:6px;background:#fff;color:#1d232b;cursor:pointer}
-header .tab{background:transparent;color:#cbd5e1;border-color:transparent}header .tab.on{background:#3b82f6;color:#fff}
+:root{color-scheme:light;--ink:#18212f;--soft:#5b6778;--line:#dde2ea;--bg:#e9edf2;--card:#fff;--tint:#f4f6f9;--brand:#0f5fd7;--brand2:#0b4bab;--wash:#e8f0fd;--top:#111c2e;--bad:#b42318}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;font:13px/1.4 "Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
+body{display:grid;grid-template:52px minmax(0,1fr)/324px minmax(0,1fr)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer;white-space:nowrap}
+button:hover{background:var(--tint);border-color:#c3cad6}button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}button.primary:hover{background:var(--brand2)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+input,select,textarea{height:30px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+input[type=checkbox]{width:15px;height:15px;accent-color:var(--brand);margin:0}input[type=range]{padding:0;border:0;height:18px;accent-color:var(--brand);background:none}
 .sp{flex:1}
-aside{overflow:auto;background:#fff;border-right:1px solid #d9dde3;padding:14px}
-label{display:flex;justify-content:space-between;align-items:center;margin:6px 0;gap:8px}
-input,select{font:inherit;padding:4px 6px;border:1px solid #c7ccd4;border-radius:5px;width:110px}
-input[type=checkbox]{width:auto}
-h3{font-size:12px;text-transform:uppercase;color:#64748b;margin:16px 0 6px}
-main{display:grid;grid-template:1fr 1fr/1fr;min-height:0;gap:10px;padding:10px}
-main section{position:relative;background:#fff;border:1px solid #d9dde3;border-radius:8px;overflow:hidden;min-height:0}
-.cap{position:absolute;left:10px;top:8px;font-weight:600;z-index:1}
-.slider{position:absolute;right:10px;bottom:8px;z-index:1;display:flex;gap:6px;align-items:center}
-#logo{height:26px}.brand{display:flex;flex-direction:column;line-height:1.15;margin-right:12px}.brand b{margin:0}.brand small{font-size:10px;color:#94a3b8}
-dialog{border:0;border-radius:12px;padding:26px 34px;text-align:center;box-shadow:0 10px 40px #0005}dialog img{width:220px}
-[hidden]{display:none!important}
-#menu{position:fixed;inset:0;z-index:10;overflow:auto;background:#eef0f3}#menu .inner{max-width:860px;margin:0 auto;padding:32px 18px}
-#menu .top{display:flex;gap:18px;align-items:center}#menu .top img{width:140px}#menu h1{margin:0}#menu .top p{margin:2px 0;color:#64748b}#menu h2{font-size:15px;margin:26px 0 10px}
-.news,#recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-.news button,.card{display:flex;flex-direction:column;gap:6px;text-align:left;padding:16px;background:#fff;border:1px solid #d9dde3;border-radius:10px;cursor:pointer}
-.news button:hover,.card:hover{border-color:#3b82f6}.news small,.card small{color:#64748b}.card button{align-self:flex-start;font-size:12px;padding:3px 8px}
-#casetabs{position:absolute;right:8px;bottom:8px;display:flex;gap:4px}#casetabs button.on{background:#3b82f6;color:#fff;border-color:#3b82f6}
-#foam{display:flex;flex-direction:column;height:100%}#foam .stage svg{position:absolute;inset:0;width:100%;height:100%;padding:8px 8px 40px;touch-action:none}#foam text{pointer-events:none}
-.warn{color:#b45309;font-weight:600;font-size:12px}.warn:empty{display:none}.bar #symbols{width:110px}dialog input[type=text]{width:280px}
-button:disabled{opacity:.4;cursor:default}
-#gizmo{position:absolute;right:8px;top:6px;z-index:2;width:128px;height:128px;touch-action:none;user-select:none}
-#gizmo>svg{position:absolute;left:4px;top:4px;width:120px;height:120px;cursor:grab}
-#gizmo .ring{fill:#2f3541;opacity:.88}#gizmo g{cursor:pointer}#gizmo text{fill:#fff;font:700 15px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
-#gizmo button{position:absolute;top:0;width:32px;height:32px;padding:6px;border-radius:50%;border:1px solid #555d6d;background:#2f3541;color:#e5e7eb}
-#gizmo .home{left:-6px}#gizmo .turn{right:-4px}#gizmo button svg{width:100%;height:100%;display:block}
-@media (max-width:820px){body{display:block;height:auto}header{flex-wrap:wrap;padding:8px}.sp{display:none}header .tab{padding:5px 8px}
-main,main.carton{display:flex;flex-direction:column}#three{height:320px;flex:none}#two{height:560px;flex:none}aside{border:0;overflow:visible}}
-main.carton .cap#cap2{display:none}
-#design{display:flex;flex-direction:column;height:100%}
-.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid #e5e7eb}
-.bar label{margin:0;gap:4px}.bar input,.bar select{width:66px}.bar input[type=color]{width:34px;height:26px;padding:1px}.bar input[type=checkbox]{width:auto}
-.bar textarea{font:inherit;width:150px;resize:vertical;height:28px}.bar button{padding:4px 9px}.hint{color:#64748b;font-size:12px}
-.stage{flex:1;min-height:0;position:relative}.stage canvas{position:absolute;touch-action:none;outline:none}
-#two svg{width:100%;height:100%;padding:34px 10px 10px}
-#three canvas{display:block}
-table{width:100%;border-collapse:collapse;font-size:12px}td{border-bottom:1px solid #eee;padding:3px 2px}td+td{text-align:right;white-space:nowrap}
-#err{color:#b91c1c;font-weight:600;white-space:pre-line}
-.hole{border:1px solid #e2e8f0;border-radius:6px;padding:6px;margin:6px 0}.hole label{margin:3px 0}
-.exports{display:flex;flex-wrap:wrap;gap:6px}
+/* kepala */
+header{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:0 14px;background:var(--top);color:#fff}
+header button{background:transparent;border-color:transparent;color:#d5dce8}header button:hover{background:#ffffff1a;border-color:transparent}
+header button.primary{padding:0 16px;margin-left:4px}
+#logo{height:24px}.brand{display:flex;flex-direction:column;line-height:1.2}.brand b{font-size:15px}.brand small{font-size:11px;color:#9fadc2}
+.tabs{display:flex;gap:2px;margin:0 12px 0 20px;padding:3px;border-radius:8px;background:#ffffff14}.tabs button{height:28px}.tabs .on,.tabs .on:hover{background:#fff;color:var(--top);font-weight:600}
+/* panel kiri */
+aside{overflow:auto;background:var(--card);border-right:1px solid var(--line)}
+details{border-bottom:1px solid var(--line);padding:0 16px}details[open]{padding-bottom:14px}
+summary{display:flex;align-items:center;justify-content:space-between;padding:12px 0;font-weight:600;font-size:14px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+summary::after{content:"";width:7px;height:7px;border:solid var(--soft);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-4px 4px 0 0}details[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+label{display:flex;justify-content:space-between;align-items:center;margin:7px 0;gap:10px}
+aside label>input:not([type=checkbox]),aside label>select,.unit{width:132px;flex:none}.unit{position:relative}.unit input{width:100%;padding-right:34px}.unit span{position:absolute;right:9px;top:6px;color:var(--soft);font-size:12px;pointer-events:none}
+.unit input::-webkit-inner-spin-button{display:none}
+aside .wide{display:block}aside .wide>input{display:block;width:100%!important;margin-top:4px}
+.models{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.models button{flex-direction:column;height:66px;padding:5px 2px;gap:4px;font-size:11px;color:var(--soft)}.models svg{width:46px;height:32px;fill:none;stroke:currentColor;stroke-width:1.2}
+.models .on,.models .on:hover{border-color:var(--brand);background:var(--wash);color:var(--brand2);font-weight:600}
+.modelname{color:var(--soft);margin:0 0 8px}
+.hole{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;background:var(--tint)}.hole label{margin:5px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td{border-bottom:1px solid #edf0f4;padding:6px 0;color:var(--soft)}td+td{text-align:right;white-space:nowrap;letter-spacing:-.01em;color:var(--ink);font-weight:500;padding-left:10px}tr:last-child td{border:0}
+#rab{margin-top:10px;border-top:1px solid var(--line)}
+#err{margin:12px 16px;padding:9px 12px;border-radius:8px;background:#fdecea;color:var(--bad);font-weight:500;white-space:pre-line}#err:empty{display:none}
+/* area kerja */
+main{display:grid;grid-template:1fr 1fr/minmax(0,1fr);min-height:0;gap:10px;padding:10px}
+main section{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-height:0;min-width:0}
+main.max{grid-template-rows:1fr!important}main.max section:not(.big){display:none}
+.head{display:flex;align-items:center;gap:10px;flex:none;height:40px;padding:0 6px 0 14px;border-bottom:1px solid var(--line)}.head b{font-size:13px}.head .note{color:var(--soft);font-variant-numeric:tabular-nums}
+.head button{height:28px;padding:0 8px;border-color:transparent}
+.slider{display:flex;gap:8px;align-items:center;color:var(--soft)}.slider input{width:130px}
+.seg{display:flex;gap:2px;padding:2px;border-radius:7px;background:var(--bg)}.seg button{height:24px}.seg .on{background:#fff;font-weight:600}
+#view,#plan,#design,#foam{position:relative;flex:1;min-height:0}#view canvas{display:block}
+#plan svg{position:absolute;inset:0;width:100%;height:100%;padding:12px}#plan svg text{font-family:inherit}
+#design,#foam{display:flex;flex-direction:column}
+.bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
+.bar button{height:28px;padding:0 8px;border-color:transparent}.bar .cut{width:1px;height:18px;background:var(--line);margin:0 6px}
+.bar.props{gap:6px 10px;background:var(--tint);min-height:41px}.bar.props button{border-color:var(--line)}
+.bar label{margin:0;gap:6px;color:var(--soft)}.bar input,.bar select{height:28px}.bar input[type=number]{width:66px}.bar input[type=color]{width:34px;padding:2px}
+.bar textarea{width:170px;padding:4px 8px;height:28px;resize:vertical}.bar #symbols{border-color:transparent;width:104px;cursor:pointer}
+.bar .check{padding:0 6px;color:var(--ink);cursor:pointer}.hint{color:var(--soft)}
+.warn{color:#96500a;font-weight:600}.warn:empty{display:none}
+.stage{flex:1;min-height:0;position:relative;background:#fbfcfd}.stage canvas{position:absolute;touch-action:none;outline:none}
+#foam .stage svg{position:absolute;inset:0;width:100%;height:100%;padding:10px;touch-action:none}#foam text{pointer-events:none}
+#gizmo{position:absolute;right:10px;top:8px;z-index:2;width:112px;height:112px;touch-action:none;user-select:none}
+#gizmo>svg{position:absolute;left:4px;top:4px;width:104px;height:104px;cursor:grab}
+#gizmo .ring{fill:#22304a;opacity:.9}#gizmo g{cursor:pointer}#gizmo text{fill:#fff;font:700 15px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
+#gizmo button{position:absolute;top:0;width:28px;height:28px;padding:5px;border-radius:50%;border:1px solid #4a5a78;background:#22304a;color:#e5e7eb}
+#gizmo .home{left:-8px}#gizmo .turn{right:-4px}#gizmo button svg{width:100%;height:100%;display:block}
+/* dialog */
+dialog{border:0;border-radius:12px;padding:22px 24px;box-shadow:0 18px 60px #0b152959;color:var(--ink);max-width:calc(100vw - 24px)}dialog::backdrop{background:#0b152973}
+dialog h2{margin:0 0 12px;font-size:18px}dialog h3{margin:18px 0 6px;font-size:13px}dialog input[type=text]{width:300px}
+.row{display:flex;gap:8px;align-items:center}.row.end{justify-content:flex-end;margin-top:18px}
+#exportbox{width:680px}#exports .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#exports .grid button{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 12px;height:auto;padding:10px 12px;text-align:left;white-space:normal;justify-items:start}
+#exports em{grid-row:1/3;align-self:center;width:44px;padding:7px 0;border-radius:6px;background:var(--wash);color:var(--brand2);font:600 11px/1 inherit;font-size:11px;font-style:normal;text-align:center}#exports small{color:var(--soft);font-size:12px}
+#checklist{max-width:440px;padding-left:18px}#checklist li{margin:6px 0}
+#aboutbox{text-align:center;width:360px}#aboutbox img{width:180px;margin:8px 0 14px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;padding:11px 18px;border-radius:8px;background:var(--top);color:#fff;max-width:calc(100vw - 24px)}
+/* menu awal */
+#menu{position:fixed;inset:0;z-index:10;overflow:auto;background:var(--bg)}
+#menu .hero{background:var(--top);color:#fff;padding:44px 24px 84px}#menu .hero>div{max-width:912px;margin:0 auto}#menu .inner{max-width:960px;margin:0 auto}
+#menu .hero>div{display:flex;gap:22px;align-items:center}#menu .hero img{width:128px}#menu h1{margin:0;font-size:28px;line-height:1.2}#menu .hero p{margin:2px 0 0;color:#9fadc2;font-size:14px}
+#menu .inner{padding:0 24px 40px;margin-top:-52px}#menu h2{font-size:15px;margin:0}#menu .sub{display:flex;align-items:center;justify-content:space-between;margin:30px 0 12px}
+.news{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.news button{flex-direction:column;align-items:flex-start;gap:4px;height:auto;padding:20px;text-align:left;white-space:normal;border-radius:10px;box-shadow:0 2px 10px #0b152914}.news button:hover{background:#fff;border-color:var(--brand)}
+.news .i{width:30px;height:30px;stroke-width:1.4;color:var(--brand);margin-bottom:8px}.news b{font-size:15px}.news small,.card small{font-size:12.5px;color:var(--soft)}
+#recent{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}#recent p{margin:0;padding:22px;color:var(--soft)}
+.card{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:10px 12px 10px 18px;border-bottom:1px solid #edf0f4;cursor:pointer}.card:last-child{border:0}.card:hover{background:var(--tint)}.card b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:1180px){header .txt{display:none}.tabs{margin:0 6px}}
+@media (max-width:820px){body{display:block;height:auto}header{flex-wrap:wrap;padding:8px}header .sp{display:none}.tabs{order:9;margin:0;width:100%}.tabs button{flex:1;padding:0 4px;font-size:12px}.tabs .i{display:none}
+main{display:flex;flex-direction:column}#three{height:340px;flex:none}#two{height:600px;flex:none}aside{border:0;overflow:visible}
+.news,#exports .grid{grid-template-columns:minmax(0,1fr)}.card{grid-template-columns:minmax(0,1fr) auto}.card small{grid-row:2}.head .note{display:none}}
 </style></head><body>
-<header><button type="button" id="home" title="Menu awal">☰</button><img id="logo" alt="VRN"><div class="brand"><b>BoxStudio</b><small>by PT Visi Rekayasa Nusantara</small></div>
-<button class="tab" data-m="carton">Kardus / karton</button>
-<button class="tab" data-m="case">Koper / hard case</button>
-<button class="tab" data-m="enc">Casing elektronik</button>
-<button id="undo" title="Ctrl/Cmd+Z">↶ Undo</button><button id="redo" title="Ctrl/Cmd+Y">↷ Redo</button>
+<header><button type="button" id="home" title="Menu awal" aria-label="Menu awal" data-i="menu"></button><img id="logo" alt="VRN"><div class="brand"><b>BoxStudio</b><small>PT Visi Rekayasa Nusantara</small></div>
+<div class="tabs"><button class="tab" data-m="carton" data-i="box">Kardus</button><button class="tab" data-m="case" data-i="case">Koper</button><button class="tab" data-m="enc" data-i="chip">Casing</button></div>
+<button id="undo" title="Urungkan (Ctrl/Cmd+Z)" aria-label="Urungkan" data-i="undo"></button><button id="redo" title="Ulangi (Ctrl/Cmd+Y)" aria-label="Ulangi" data-i="redo"></button>
 <span class="sp"></span>
-<button id="about">Tentang</button><button id="load">Buka proyek</button><button id="save">Simpan proyek</button>
+<button id="about" title="Tentang" aria-label="Tentang" data-i="info"></button><button id="load" title="Buka proyek" data-i="open"><span class="txt">Buka</span></button><button id="save" title="Simpan proyek" data-i="save"><span class="txt">Simpan</span></button><button id="export" class="primary" data-i="export">Ekspor</button>
 <input type="file" id="file" accept=".json" hidden>
 </header>
-<div id="menu" hidden><div class="inner">
-<div class="top"><img id="logo3" alt="VRN"><div><h1>BoxStudio</h1><p>by PT Visi Rekayasa Nusantara</p></div></div>
-<h2>Proyek baru</h2>
-<div class="news"><button type="button" data-new="carton"><b>Kardus / karton</b><small>Pola potong, desain, lipat 3D</small></button><button type="button" data-new="case"><b>Koper / hard case</b><small>Panel, layout busa, RAB</small></button><button type="button" data-new="enc"><b>Casing elektronik</b><small>STL siap cetak 3D</small></button></div>
-<p><button type="button" id="openfile">Buka file proyek</button> <button type="button" id="back">Kembali ke proyek</button></p>
-<h2>Proyek terakhir</h2><div id="recent"></div></div></div>
-<dialog id="checkbox"><h2>Cek sebelum cetak</h2><ul id="checklist" style="text-align:left;max-width:420px"></ul><form method="dialog"><button id="checkgo" value="go">Tetap export</button> <button value="">Tutup</button></form></dialog>
-<dialog id="aboutbox"><img id="logo2" alt="VRN"><h2>BoxStudio 1.0</h2><p>Desain kardus, hard case, dan casing.</p><p><b>Dibuat oleh PT Visi Rekayasa Nusantara</b></p><form method="dialog"><button>Tutup</button></form></dialog>
-<aside><form id="form"></form><div id="err"></div><h3>Ekspor</h3><div class="exports" id="exports"></div><h3>Hasil</h3><div id="info"></div></aside>
+<div id="menu" hidden><div class="hero"><div><img id="logo3" alt="VRN"><div><h1>BoxStudio</h1><p>Desain kemasan, koper, dan casing elektronik. PT Visi Rekayasa Nusantara</p></div></div></div>
+<div class="inner"><div class="news"><button type="button" data-new="carton" data-i="box"><b>Kardus dan karton</b><small>Pola potong, desain cetak, dimensi, dan pratinjau lipat 3D</small></button><button type="button" data-new="case" data-i="case"><b>Koper / hard case</b><small>Daftar potong panel, susunan lembaran, dan layout busa</small></button><button type="button" data-new="enc" data-i="chip"><b>Casing elektronik</b><small>Alas dan tutup dengan lubang konektor, siap cetak 3D</small></button></div>
+<div class="sub"><h2>Proyek terakhir</h2><span class="row"><button type="button" id="back">Kembali ke proyek</button><button type="button" id="openfile" data-i="open">Buka file proyek</button></span></div><div id="recent"></div></div></div>
+<dialog id="exportbox"><div class="row"><h2 style="margin:0">Ekspor</h2><span class="sp"></span><form method="dialog"><button aria-label="Tutup" data-i="close"></button></form></div><div id="exports"></div></dialog>
+<dialog id="checkbox"><h2>Cek sebelum cetak</h2><ul id="checklist"></ul><form method="dialog" class="row end"><button value="">Tutup</button><button id="checkgo" value="go" class="primary">Tetap ekspor</button></form></dialog>
+<dialog id="aboutbox"><img id="logo2" alt="VRN"><h2>BoxStudio 1.1</h2><p>Desain kardus, hard case, dan casing elektronik.</p><p><b>Dibuat oleh PT Visi Rekayasa Nusantara</b></p><form method="dialog"><button>Tutup</button></form></dialog>
+<div id="toast" role="status" hidden></div>
+<aside><div id="err" role="alert"></div><form id="form"></form></aside>
 <main>
-<section id="three"><span class="cap">Preview 3D </span><span class="slider" id="open">Buka tutup <input type="range" id="angle" min="0" max="100" value="65"></span><span class="slider" id="foldbox">Lipat <input type="range" id="fold" min="0" max="100" value="100"></span></section>
-<section id="two"><span class="cap" id="cap2"></span><div id="design"></div><div id="foam" hidden></div><div id="casetabs" hidden><button type="button" data-view="potong" class="on">Potong kayu</button><button type="button" data-view="busa">Layout busa</button></div></section>
+<section id="three"><div class="head"><b>Pratinjau 3D</b><span class="sp"></span><label class="slider" id="open" style="margin:0">Buka tutup <input type="range" id="angle" min="0" max="100" value="65"></label><label class="slider" id="foldbox" style="margin:0">Lipat <input type="range" id="fold" min="0" max="100" value="100"></label><button type="button" class="grow" title="Perbesar panel" aria-label="Perbesar panel" data-i="expand"></button></div><div id="view"></div></section>
+<section id="two"><div class="head"><b id="cap2"></b><span class="note" id="note2"></span><span class="sp"></span><div id="casetabs" class="seg" hidden><button type="button" data-view="potong" class="on">Potong kayu</button><button type="button" data-view="busa">Layout busa</button></div><button type="button" class="grow" title="Perbesar panel" aria-label="Perbesar panel" data-i="expand"></button></div><div id="design"></div><div id="foam" hidden></div><div id="plan" hidden></div></section>
 </main>
 <script src="bundle.js"></script>
 </body></html>
