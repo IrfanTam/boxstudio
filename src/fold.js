@@ -124,6 +124,14 @@ export function foldTree(panels, type) {
     for (const p of panels) p.tongue = p.parent !== null && !p.hinge.vertical && panels[p.parent].parent !== null && !panels[p.parent].hinge.vertical;
   }
   if (BASE_ROOT.includes(type)) layerFlaps(panels);
+  // berapa lembar bahan yang ada di luar panel ini setelah dirakit
+  const below = p => { const q = panels[p.parent].box; return p.box.y + p.box.h / 2 > q.y + q.h / 2; };
+  const flaps = panels.filter(p => p.parent !== null && !p.hinge.vertical && !p.tongue);
+  for (const p of panels) {
+    if (BASE_ROOT.includes(type)) p.layer = p.flip ? -p.depth : p.depth;
+    else if (p.glue || p.tongue) p.layer = 1;
+    else p.layer = flaps.includes(p) ? Math.max(...flaps.filter(q => below(q) === below(p)).map(q => q.stage)) - p.stage : 0;
+  }
   return roots;
 }
 

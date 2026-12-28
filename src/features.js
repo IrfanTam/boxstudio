@@ -1,17 +1,6 @@
 import { r } from './geometry.js';
 import { shape, extent } from './dims.js';
 
-// Nilai awal yang umum; sesuaikan dengan hasil sampel dari vendor.
-export const MATERIALS = {
-  carton: (() => {
-    const flute = [['E-flute (1,5 mm)', 1.5], ['B-flute (3 mm)', 3], ['C-flute (4 mm)', 4], ['BC double wall (7 mm)', 7]];
-    const thin = [['Ivory 310 gsm (0,4 mm)', 0.4], ['Duplex 400 gsm (0,5 mm)', 0.5], ['E-flute (1,5 mm)', 1.5]];
-    return { rsc: flute, hsc: flute, mailer: flute, tuck: thin, snap: thin, tray: thin, sleeve: thin };
-  })(),
-  case: [['Multiplex 9 mm', 9], ['Multiplex 12 mm', 12], ['Multiplex 15 mm', 15], ['Akrilik 5 mm', 5]],
-};
-export const presetName = (list, t) => list.find(m => m[1] === t)?.[0] ?? 'Kustom';
-
 /** Estimasi biaya. unit = pemakaian bahan per 1 produk (m², lembar, atau kg). */
 export function cost({ unit, unitLabel, price, qty, waste, other }) {
   const need = unit * qty * (1 + waste / 100);

@@ -1,7 +1,7 @@
 // Editor desain di atas pola: pilih, geser, ubah ukuran, putar.
 import { inside } from './fold.js';
 import { panelNames, SAFE, SYMBOLS, qrImage } from './extras.js';
-import { paint, center, anchor, image, emptyDesign, cleanDesign, KRAFT } from './design.js';
+import { paint, center, anchor, image, emptyDesign, cleanDesign } from './design.js';
 import { r } from './geometry.js';
 import { dimensions, shape } from './dims.js';
 import { icon, toast } from './icons.js';
@@ -16,6 +16,7 @@ export function createEditor(host, onChange) {
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/svg+xml', hidden: true });
   host.append(file);
 
+  let stock = '#ffffff'; // warna bahan yang dipilih
   let design = emptyDesign(), panels = [], d = null, sel = null, face = null, view = { s: 1, x: 0, y: 0 }, drag = null;
   let zoom = 1, pan = [0, 0], guides = [], clip = null, names = [];
   const show = { labels: true, safe: true, dims: true };
@@ -144,7 +145,7 @@ export function createEditor(host, onChange) {
         field('Warna sisi ini', 'color', design.faces[face] ?? design.bg, v => { design.faces[face] = v; }),
         button('Ikut warna dasar', () => { delete design.faces[face]; changed(true); }));
       props.append(field('Warna dasar', 'color', design.bg, v => { design.bg = v; }),
-        button('Kraft cokelat', () => { design.bg = KRAFT; changed(true); }),
+        button('Ikut warna bahan', () => { design.bg = stock; changed(true); }),
         el('span', { className: 'hint', textContent: 'Klik sisi atau elemen untuk mengubahnya' }));
     }
   }
@@ -351,7 +352,8 @@ export function createEditor(host, onChange) {
   new ResizeObserver(draw).observe(stage);
 
   return {
-    set(nextDesign, nextPanels, drawing, type) {
+    set(nextDesign, nextPanels, drawing, type, materialColor) {
+      stock = materialColor;
       if (nextDesign !== design) sel = face = null;
       if (d && (d.width !== drawing.width || d.height !== drawing.height)) { zoom = 1; pan = [0, 0]; }
       design = nextDesign; panels = nextPanels; d = drawing;

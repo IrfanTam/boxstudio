@@ -13,12 +13,14 @@ import wasmBinary from '../node_modules/manifold-3d/manifold.wasm';
 import { r, snap, outerSize, panelSize, rsc, tuck, hsc, sleeve, tray, mailer, lidHeight, hardCase, layoutDrawing } from './geometry.js';
 import { toSVG, toDXF, toPDF, toCSV, toSTL } from './export.js';
 import { enclosure, FACES } from './enclosure.js';
-import { MATERIALS, presetName, cost, rupiah, tiledPDF, tileCount, sheetPDF, printPDF, dimensionPDF } from './features.js';
+import { cost, rupiah, tiledPDF, tileCount, sheetPDF, printPDF, dimensionPDF } from './features.js';
 import { cmykPDF } from './cmyk.js';
 import { preflight } from './preflight.js';
 import { dimensions, rectDimensions, dimSize, mm } from './dims.js';
 import { icon, fillIcons, toast } from './icons.js';
 import { split, KINDS } from './split.js';
+import { MATERIALS, COLORS, colorsFor, presets, guess, known, knownColor, materialName } from './materials.js';
+import { sheetMaterials, sheetEdges, panelMesh, plastic, sample } from './looks.js';
 
 const $ = s => document.querySelector(s);
 const MODELS = {
@@ -41,9 +43,9 @@ const state = {
     case: { price: 180000, qty: 1, waste: 0, other: 250000 },
     enc: { price: 200000, qty: 1, waste: 10, other: 0 },
   },
-  carton: { type: 'rsc', L: 300, W: 200, H: 150, t: 3 },
-  case: { items: [], L: 350, W: 250, H: 100, foam: 25, t: 9, lid: 60, kerf: 3, sheetW: 2440, sheetH: 1220 },
-  enc: { L: 90, W: 60, H: 30, t: 2, gap: 0.3, boss: true, bossH: 5, bossD: 2.5, bossInset: 4,
+  carton: { type: 'rsc', mat: 'b', L: 300, W: 200, H: 150, t: 3 },
+  case: { items: [], mat: 'multiplex', L: 350, W: 250, H: 100, foam: 25, t: 9, lid: 60, kerf: 3, sheetW: 2440, sheetH: 1220 },
+  enc: { mat: 'pla', baseColor: 'biru', lidColor: 'oranye', L: 90, W: 60, H: 30, t: 2, gap: 0.3, boss: true, bossH: 5, bossD: 2.5, bossInset: 4,
     holes: [{ face: 'depan', shape: 'kotak', x: 25, y: 9, w: 10, h: 5 }, { face: 'kanan', shape: 'bulat', x: 30, y: 15, w: 8, h: 8 }] },
 };
 const FIELDS = {
@@ -71,7 +73,7 @@ function input(obj, key, label, kind) {
   c.oninput = () => {
     if (c.type === 'number' && c.value === '') return; // sedang diketik ulang
     obj[key] = kind === 'check' ? c.checked : Array.isArray(kind) || kind === 'text' ? c.value : c.value === '' ? NaN : +c.value;
-    if (key === 't' && $('#preset')) $('#preset').value = materials().some(m => m[1] === obj.t) ? obj.t : '';
+    if (key === 't') syncPreset();
     if (obj.shape === 'bulat' && key === 'w') obj.h = obj.w;
     if (state.mode === 'case' && 'depth' in obj && ['w', 'h', 'depth'].includes(key) && !(obj[key] > 0)) return;
     update();
@@ -98,7 +100,7 @@ function modelPicker(p) {
   const grid = document.createElement('div'), name = document.createElement('p');
   grid.className = 'models'; name.className = 'modelname'; name.textContent = MODELS[p.type].name;
   for (const [type, m] of Object.entries(MODELS)) {
-    const d = m.draw(m.size), b = button('', () => { p.type = type; Object.assign(p, m.size); buildForm(); update(); });
+    const d = m.draw(m.size), b = button('', () => { p.type = type; Object.assign(p, m.size); setMaterial(guess('carton', p)); buildForm(); update(); });
     thumbs[type] ??= `<svg viewBox="-1 -1 ${r(d.width) + 2} ${r(d.height) + 2}" aria-hidden="true">${[...d.cut, ...d.crease].map(l => `<polyline vector-effect="non-scaling-stroke" points="${l.map(q => q.map(r).join()).join(' ')}"/>`).join('')}</svg>`;
     b.innerHTML = `${thumbs[type]}<span>${m.short}</span>`;
     b.title = m.name;
@@ -120,7 +122,8 @@ function buildForm() {
   parts.push(section('Proyek', name, company));
   const fields = FIELDS[state.mode].map(([k, l, kind]) => input(p, k, l, kind));
   if (state.mode === 'carton') parts.push(section('Model dan ukuran', ...modelPicker(p), presetSelect(p), ...fields));
-  else parts.push(section('Ukuran', ...(state.mode === 'case' ? [presetSelect(p)] : []), ...fields));
+  else if (state.mode === 'case') parts.push(section('Ukuran', presetSelect(p), ...fields));
+  else parts.push(section('Bahan dan warna', plasticSelect(p), ...[['baseColor', 'Warna alas'], ['lidColor', 'Warna tutup']].map(([k, l]) => input(p, k, l, colorsFor(p.mat).map(c => [c, COLORS[c][0]])))), section('Ukuran', ...fields));
   if (state.mode === 'case' && p.items.length) parts.push(section('Alat di dalam busa', ...p.items.map((item, i) => {
     const box = document.createElement('div');
     box.className = 'hole';
@@ -145,19 +148,53 @@ function buildForm() {
   parts.push(section('Hasil ukuran', info), section('Estimasi biaya (RAB)', input(q, 'price', `Harga ${unit} (Rp)`), input(q, 'qty', 'Jumlah produksi'),
     input(q, 'waste', 'Sisa / waste (%)'), input(q, 'other', 'Biaya lain per pcs (Rp)'), rab));
   $('#form').replaceChildren(...parts);
+  syncPreset();
 }
-const materials = () => state.mode === 'carton' ? MATERIALS.carton[state.carton.type] : MATERIALS.case;
+const materials = () => presets(state.mode, state.carton.type);
+/** Ganti bahan. Warna dasar ikut berganti selama masih memakai warna bahan sebelumnya. */
+function setMaterial(id) {
+  const p = state[state.mode];
+  if (state.mode === 'carton' && state.design.bg === MATERIALS.carton[p.mat].out) state.design.bg = MATERIALS.carton[id].out;
+  p.mat = id;
+}
 function presetSelect(p) {
-  const el = document.createElement('label');
-  el.textContent = 'Preset bahan';
-  const c = document.createElement('select');
+  const c = document.createElement('select'), el = document.createElement('label');
+  el.textContent = 'Bahan';
   c.id = 'preset';
-  for (const [name, t] of materials()) c.add(new Option(name, t));
-  c.add(new Option('Kustom', ''));
-  c.value = materials().some(m => m[1] === p.t) ? p.t : '';
-  c.onchange = () => { if (c.value) { p.t = +c.value; buildForm(); update(); } };
+  materials().forEach(([, name], i) => c.add(new Option(name, i)));
+  c.add(new Option('', ''));
+  c.onchange = () => { const m = materials()[c.value]; if (c.value === '') return; p.t = m[2]; setMaterial(m[0]); buildForm(); update(); };
   el.append(c);
   return el;
+}
+/** Tebal yang diketik sendiri tetap memakai bahan yang sama. */
+function syncPreset() {
+  const c = $('#preset');
+  if (!c) return;
+  const p = state[state.mode], i = materials().findIndex(m => m[0] === p.mat && m[2] === p.t), custom = c.options[c.options.length - 1];
+  custom.textContent = `${MATERIALS[state.mode][p.mat].name}, tebal khusus`;
+  custom.hidden = i >= 0;
+  c.value = i < 0 ? '' : i;
+}
+function plasticSelect(p) {
+  const el = input(p, 'mat', 'Bahan', Object.entries(MATERIALS.enc).map(([k, m]) => [k, m.name])), c = el.querySelector('select');
+  c.oninput = null;
+  c.onchange = () => {
+    p.mat = c.value;
+    p.baseColor = knownColor(p.mat, p.baseColor, 'putih');
+    p.lidColor = knownColor(p.mat, p.lidColor, 'putih');
+    buildForm(); update();
+  };
+  return el;
+}
+/** Penampang bahan yang diperbesar di pojok pratinjau 3D. */
+function showSample(on) {
+  const box = $('#sample'), p = state[state.mode];
+  box.hidden = !on || state.mode === 'enc';
+  if (box.hidden) return;
+  const text = document.createElement('span');
+  text.textContent = `${materialName(state.mode, p)}, ${mm(p.t)} mm`;
+  box.replaceChildren(sample(state.mode, p.mat, p.t), text);
 }
 
 // ---------- 3D ----------
@@ -185,9 +222,9 @@ new ResizeObserver(() => {
 }).observe(host);
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.85, flatShading: true, ...extra });
-function solid(geo, color, extra) {
+function solid(geo, color, extra, line = 0x3f3a33) {
   const m = new THREE.Mesh(geo, mat(color, extra));
-  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x3f3a33 })));
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: line })));
   return m;
 }
 const block = (sx, sy, sz, x, y, z, color, extra) => { const m = solid(new THREE.BoxGeometry(sx, sy, sz), color, extra); m.position.set(x, y, z); return m; };
@@ -201,7 +238,7 @@ function foldedModel() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const outside = new THREE.MeshStandardMaterial({ map: tex, side: THREE.FrontSide, roughness: 0.85 });
-  const back = new THREE.MeshStandardMaterial({ color: 0xb8945f, side: THREE.BackSide, roughness: 0.95 });
+  const { t, mat } = state.carton, sheet = sheetMaterials(mat, t);
   const edge = new THREE.LineBasicMaterial({ color: 0x3f3a33 });
   const matrices = foldMatrices(panels, p);
   const rootOf = i => (panels[i].parent === null ? i : rootOf(panels[i].parent));
@@ -217,13 +254,12 @@ function foldedModel() {
       for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / d.width, 1 + pos.getY(k) / d.height);
       geo.computeVertexNormals();
       const part = new THREE.Group();
-      part.add(new THREE.Mesh(geo, outside), new THREE.Mesh(geo, back),
+      part.add(new THREE.Mesh(geo, outside), new THREE.Mesh(geo.clone().translate(0, 0, -t), sheet.back),
+        ...sheetEdges(panel, t).map(([kind, g]) => new THREE.Mesh(g, sheet[kind])),
         new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(q => new THREE.Vector3(q.x, q.y, 0))), edge));
-      // geser sedikit agar flap yang bertumpuk tidak berkedip
+      // lembaran yang bertumpuk disusun sesuai tebal bahan
       part.matrixAutoUpdate = false;
-      const shift = panel.depth === undefined
-        ? -(panel.glue ? 6 : 3 - Math.min(panel.stage, 3)) * size / (state.carton.type === 'snap' ? 1500 : 6000)
-        : (panel.flip ? 1 : -1) * panel.depth * size / 1500;
+      const shift = -panel.layer * Math.max(t, size / 2000);
       part.matrix.copy(matrices[i]).multiply(new THREE.Matrix4().makeTranslation(0, 0, shift * p));
       g.add(part);
     });
@@ -251,11 +287,12 @@ function showCarton() {
   show(foldedModel());
 }
 function caseModel(c, p, open) {
-  const { outer: o, inner: n } = c, t = p.t, wood = 0x8b6b4a;
+  const { outer: o, inner: n } = c, t = p.t;
+  const panel = (sx, sy, sz, x, y, z) => { const m = panelMesh(p.mat, sx, sy, sz, t); m.position.set(x, y, z); return m; };
   const shell = (hw, plateY, wallY) => [
-    block(o.L, t, o.W, 0, plateY, 0, wood),
-    block(o.L, hw, t, 0, wallY, o.W / 2 - t / 2, wood), block(o.L, hw, t, 0, wallY, -o.W / 2 + t / 2, wood),
-    block(t, hw, n.W, o.L / 2 - t / 2, wallY, 0, wood), block(t, hw, n.W, -o.L / 2 + t / 2, wallY, 0, wood)];
+    panel(o.L, t, o.W, 0, plateY, 0),
+    panel(o.L, hw, t, 0, wallY, o.W / 2 - t / 2), panel(o.L, hw, t, 0, wallY, -o.W / 2 + t / 2),
+    panel(t, hw, n.W, o.L / 2 - t / 2, wallY, 0), panel(t, hw, n.W, -o.L / 2 + t / 2, wallY, 0)];
   const g = group(0, 0, 0, ...shell(c.base, t / 2, t + c.base / 2));
   const foam = 0x475569, f = p.foam, mid = c.base - f;
   if (f > 0) {
@@ -290,8 +327,8 @@ function toGeo(manifold) {
 }
 function encModel(e, open) {
   const { L, W, H } = e.outer;
-  const base = solid(toGeo(e.base), 0x3b82f6);
-  const lid = solid(toGeo(e.lid), 0xf59e0b);
+  const p = state.enc, look = [p.baseColor, p.lidColor].map(c => plastic(p.mat, c));
+  const [base, lid] = [e.base, e.lid].map((m, i) => solid(toGeo(m), look[i].color, look[i].extra, look[i].line));
   // koordinat cetak (Z atas) -> tampilan; tutup dibalik ke posisi terpasang
   lid.rotation.x = Math.PI;
   lid.position.set(0, W, H + open * H * 1.5);
@@ -302,7 +339,7 @@ function encModel(e, open) {
 
 function show(next) {
   scene.remove(model);
-  model.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+  model.traverse(o => { o.geometry?.dispose(); for (const m of [o.material ?? []].flat()) { m.map?.dispose(); m.dispose(); } });
   model = next;
   scene.add(model);
   const p = state[state.mode];
@@ -522,7 +559,7 @@ function update() {
       flat = { d, panels, roots: foldTree(panels, p.type) };
       showCarton();
       $('#design').hidden = false;
-      editor.set(state.design, panels, d, p.type);
+      editor.set(state.design, panels, d, p.type, MATERIALS.carton[p.mat].out);
       const outer = outerSize(p.type, p), size = v => `${v.map(mm).join(' x ')} mm`;
       $('#cap2').textContent = 'Pola dan desain';
       $('#note2').textContent = `Bentangan ${mm(d.width)} x ${mm(d.height)} mm`;
@@ -531,7 +568,7 @@ function update() {
       cost = rab.html;
       const sizes = [['Ukuran dalam', size([p.L, p.W, p.H])], ['Ukuran panel', size(panelSize(p.type, p))], ...(outer ? [['Ukuran luar (kira-kira)', size(outer)]] : []), ['Bentangan', size([d.width, d.height])]];
       info = table([...sizes, ['Luas bahan', `${mm(d.width * d.height / 1e4)} dm²`], ['Volume dalam', `${mm(p.L * p.W * p.H / 1e6)} L`]]);
-      const spec = [['Model', MODELS[p.type].name], ...sizes, ['Bahan', `${presetName(materials(), p.t)}, tebal ${mm(p.t)} mm`]];
+      const spec = [['Model', MODELS[p.type].name], ...sizes, ['Bahan', `${materialName('carton', p)}, tebal ${mm(p.t)} mm`]];
       const dimsFor = s => dimensions(d, panels, s);
       exports = [
         ['Dimensi untuk vendor dan arsip', dimensionExports(d, dimsFor, MODELS[p.type].name, spec.slice(1), name)],
@@ -541,7 +578,7 @@ function update() {
         ['Pemotongan', cutExports(d, name)],
         ['Dokumen', [sheetExport('Pola kemasan', spec, d, name), rabExport(rab.rows)]]];
     } else if (state.mode === 'case') {
-      const c = hardCase(p), d = layoutDrawing(c.layout);
+      const c = hardCase({ ...p, density: MATERIALS.case[p.mat].density }), d = layoutDrawing(c.layout);
       const area = { L: c.inner.L, W: c.inner.W };
       if (p.items.length) c.foams[2].name = 'Busa tengah (potong sesuai layout)';
       show(caseModel(c, p, open));
@@ -551,12 +588,12 @@ function update() {
         $('#cap2').textContent = 'Layout busa, tampak atas';
         foamEditor($('#foam'), { items: p.items, area, H: p.H, onFit: fitCase, onChange: rebuild => { if (rebuild) buildForm(); update(); } });
       } else show2D(d, `Susunan potong: ${c.layout.sheets.length} lembar ${p.sheetW} x ${p.sheetH} mm`);
-      info = table([['Ukuran luar', `${r(c.outer.L)} x ${r(c.outer.W)} x ${r(c.outer.H)}`], ['Berat kayu (perkiraan)', `${c.weightKg.toFixed(2)} kg`],
+      info = table([['Ukuran luar', `${r(c.outer.L)} x ${r(c.outer.W)} x ${r(c.outer.H)}`], ['Berat panel (perkiraan)', `${mm(Math.round(c.weightKg * 100) / 100)} kg`],
         ...c.panels.map(q => [`${q.name} (${q.qty}x)`, `${r(q.w)} x ${r(q.h)}`]), ...c.foams.map(q => [q.name, q.size.map(r).join(' x ')]),
         ...Object.entries(c.hardware).map(([k, v]) => [k, `${v} buah`])]);
       const rab = rabRows(c.layout.sheets.length, 'lembar');
       const spec = [['Ukuran alat', `${p.L} x ${p.W} x ${p.H} mm`], ['Ukuran luar', `${r(c.outer.L)} x ${r(c.outer.W)} x ${r(c.outer.H)} mm`],
-        ['Bahan', `${presetName(materials(), p.t)}, tebal ${p.t} mm; busa ${p.foam} mm`],
+        ['Bahan', `${materialName('case', p)}, tebal ${mm(p.t)} mm; busa ${p.foam} mm`],
         ...c.panels.map(q => [`${q.name} (${q.qty}x)`, `${r(q.w)} x ${r(q.h)} mm`]), ...Object.entries(c.hardware).map(([k, v]) => [k, `${v} buah`])];
       cost = rab.html;
       // RAB dihitung per lembar utuh untuk seluruh jumlah produksi
@@ -579,12 +616,14 @@ function update() {
       current = enclosure(wasm, p);
       show(encModel(current, open));
       $('#err').textContent = current.warnings.join('\n');
-      const o = current.outer;
-      info = table([['Ukuran luar', `${r(o.L)} x ${r(o.W)} x ${r(o.H)} mm`], ['Volume plastik (solid)', `${((current.base.volume() + current.lid.volume()) / 1000).toFixed(1)} cm³`]]);
+      const o = current.outer, grams = (current.base.volume() + current.lid.volume()) / 1000 * MATERIALS.enc[p.mat].density;
+      info = table([['Ukuran luar', `${r(o.L)} x ${r(o.W)} x ${r(o.H)} mm`], ['Volume plastik (solid)', `${((current.base.volume() + current.lid.volume()) / 1000).toFixed(1)} cm³`],
+        ['Berat bila solid', `${Math.round(grams)} g`]]);
       const e = current;
-      // PLA 1,24 g/cm3, dihitung solid (batas atas)
-      const rab = rabRows((e.base.volume() + e.lid.volume()) / 1000 * 1.24 / 1000, 'kg');
+      // dihitung solid (batas atas)
+      const rab = rabRows(grams / 1000, 'kg');
       const spec = [['Ukuran dalam', `${p.L} x ${p.W} x ${p.H} mm`], ['Ukuran luar', `${r(o.L)} x ${r(o.W)} x ${r(o.H)} mm`], ['Tebal dinding', `${p.t} mm`],
+        ['Bahan', `${MATERIALS.enc[p.mat].name}, alas ${COLORS[p.baseColor][0].toLowerCase()}, tutup ${COLORS[p.lidColor][0].toLowerCase()}`],
         ...p.holes.map((h, i) => [`Lubang ${i + 1} (${h.face})`, `${h.shape === 'bulat' ? 'd ' + h.w : h.w + ' x ' + h.h} di X ${h.x}, Y ${h.y}`])];
       cost = rab.html;
       exports = [['Cetak 3D', [['STL', 'Alas casing', 'Siap masuk slicer', () => download('casing_alas.stl', toSTL(e.base.getMesh()))], ['STL', 'Tutup casing', 'Siap masuk slicer', () => download('casing_tutup.stl', toSTL(e.lid.getMesh()))]]],
@@ -597,6 +636,7 @@ function update() {
     $('#design').hidden = true;
   }
   $('#info').innerHTML = info;
+  showSample(exports.length > 0);
   $('#rab').innerHTML = cost;
   setTimeout(remember);
   $('#export').disabled = !exports.length;
@@ -647,6 +687,10 @@ function loadProject(data) {
       const v = data[k]?.[key];
       if (v !== undefined && typeof v === typeof state[k][key]) state[k][key] = v;
     }
+    // proyek lama belum menyimpan nama bahan
+    for (const k of ['carton', 'case', 'enc']) state[k].mat = known(k, state[k], data[k]?.mat);
+    state.enc.baseColor = knownColor(state.enc.mat, data.enc?.baseColor, 'biru');
+    state.enc.lidColor = knownColor(state.enc.mat, data.enc?.lidColor, 'oranye');
     // hanya terima nilai lubang yang dikenal
     state.enc.holes = state.enc.holes.filter(h => FACES.includes(h.face)).map(h => ({ face: h.face, shape: h.shape === 'bulat' ? 'bulat' : 'kotak', x: +h.x, y: +h.y, w: +h.w, h: +h.h }));
     state.case.items = cleanItems(data.case?.items);

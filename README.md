@@ -11,7 +11,8 @@ Dibuat oleh **PT Visi Rekayasa Nusantara**.
 Satu proyek berisi satu jenis desain, dipilih di awal. Pengaturan dan ekspornya mengikuti jenis itu.
 
 - **Kardus:** 7 model (RSC, tanpa tutup atas, mailer pengunci, dasar mengunci, tuck end, tutup-alas, sleeve), pratinjau lipat 3D, editor desain (teks, gambar, simbol kemasan, QR code), label sisi, dan area aman.
-- **Koper / hard case:** daftar potong panel, susunan di lembaran multiplex, layout busa.
+- **Bahan terlihat di 3D:** gelombang E, B, C, dan BC flute, ivory dan duplex, serat multiplex, akrilik bening, serta filamen PLA, PETG, dan ABS dengan pilihan warna.
+- **Koper / hard case:** daftar potong panel, susunan di lembaran, layout busa.
 - **Casing elektronik:** alas dan tutup dengan lubang konektor, ekspor STL.
 - **Garis dimensi otomatis:** ukuran tiap panel, flap, takik, dan slot tampil di layar, di PDF A3 berskala, dan di DXF pada layer terpisah.
 - **Cek sebelum cetak:** peringatan untuk teks atau gambar yang terlalu dekat garis potong/lipat, resolusi rendah, dan teks terlalu kecil.

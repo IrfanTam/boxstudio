@@ -46,7 +46,8 @@ main.max{grid-template-rows:1fr!important}main.max section:not(.big){display:non
 .head button{height:28px;padding:0 8px;border-color:transparent}
 .slider{display:flex;gap:8px;align-items:center;color:var(--soft)}.slider input{width:130px}
 .seg{display:flex;gap:2px;padding:2px;border-radius:7px;background:var(--bg)}.seg button{height:24px}.seg .on{background:#fff;font-weight:600}
-#view,#plan,#design,#foam{position:relative;flex:1;min-height:0}#view canvas{display:block}
+#view,#plan,#design,#foam{position:relative;flex:1;min-height:0}#view>canvas{display:block}
+#sample{position:absolute;left:12px;bottom:12px;z-index:2;display:grid;gap:6px;padding:8px;border:1px solid #d9dee6;border-radius:8px;background:rgba(255,255,255,.94);font-size:12px;color:#46536a;pointer-events:none}#sample[hidden]{display:none}#sample canvas{display:block;outline:1px solid #cfd6e0}
 #plan svg{position:absolute;inset:0;width:100%;height:100%;padding:12px}#plan svg text{font-family:inherit}
 #design,#foam{display:flex;flex-direction:column}
 .bar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
@@ -104,8 +105,8 @@ main{display:flex;flex-direction:column}#three{height:340px;flex:none}#two{heigh
 <div id="toast" role="status" hidden></div>
 <aside><div id="err" role="alert"></div><form id="form"></form></aside>
 <main>
-<section id="three"><div class="head"><b>Pratinjau 3D</b><span class="sp"></span><label class="slider" id="open" style="margin:0">Buka tutup <input type="range" id="angle" min="0" max="100" value="65"></label><label class="slider" id="foldbox" style="margin:0">Lipat <input type="range" id="fold" min="0" max="100" value="100"></label><button type="button" class="grow" title="Perbesar panel" aria-label="Perbesar panel" data-i="expand"></button></div><div id="view"></div></section>
-<section id="two"><div class="head"><b id="cap2"></b><span class="note" id="note2"></span><span class="sp"></span><div id="casetabs" class="seg" hidden><button type="button" data-view="potong" class="on">Potong kayu</button><button type="button" data-view="busa">Layout busa</button></div><button type="button" class="grow" title="Perbesar panel" aria-label="Perbesar panel" data-i="expand"></button></div><div id="design"></div><div id="foam" hidden></div><div id="plan" hidden></div></section>
+<section id="three"><div class="head"><b>Pratinjau 3D</b><span class="sp"></span><label class="slider" id="open" style="margin:0">Buka tutup <input type="range" id="angle" min="0" max="100" value="65"></label><label class="slider" id="foldbox" style="margin:0">Lipat <input type="range" id="fold" min="0" max="100" value="100"></label><button type="button" class="grow" title="Perbesar panel" aria-label="Perbesar panel" data-i="expand"></button></div><div id="view"><div id="sample" hidden></div></div></section>
+<section id="two"><div class="head"><b id="cap2"></b><span class="note" id="note2"></span><span class="sp"></span><div id="casetabs" class="seg" hidden><button type="button" data-view="potong" class="on">Potong panel</button><button type="button" data-view="busa">Layout busa</button></div><button type="button" class="grow" title="Perbesar panel" aria-label="Perbesar panel" data-i="expand"></button></div><div id="design"></div><div id="foam" hidden></div><div id="plan" hidden></div></section>
 </main>
 <script src="bundle.js"></script>
 </body></html>

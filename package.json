@@ -6,7 +6,7 @@
   "scripts": {
     "build": "sh build.sh",
     "start": "electron app",
-    "test": "node --test test/geometry.test.mjs test/fold.test.mjs test/preflight.test.mjs test/dims.test.mjs test/split.test.mjs"
+    "test": "node --test test/geometry.test.mjs test/fold.test.mjs test/preflight.test.mjs test/dims.test.mjs test/split.test.mjs test/materials.test.mjs"
   },
   "keywords": [],
   "author": "PT Visi Rekayasa Nusantara",

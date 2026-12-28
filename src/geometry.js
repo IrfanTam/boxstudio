@@ -90,8 +90,8 @@ export function outerSize(type, { L, W, H, t }) {
   return layers ? [L, W, H].map((v, i) => r(v + layers[i] * t)) : null;
 }
 
-/** Hard case dari lembaran (multiplex), sambungan butt joint. */
-export function hardCase({ L, W, H, foam, t, lid, kerf = 3, sheetW = 2440, sheetH = 1220 }) {
+/** Hard case dari lembaran multiplex atau akrilik, sambungan butt joint. density dalam kg/m³. */
+export function hardCase({ L, W, H, foam, t, lid, kerf = 3, sheetW = 2440, sheetH = 1220, density = 600 }) {
   const inner = { L: L + 2 * foam, W: W + 2 * foam, H: H + 2 * foam };
   if (lid <= 0 || lid >= inner.H) throw new Error(`Tinggi dalam tutup harus antara 0 dan ${r(inner.H)} mm`);
   const base = inner.H - lid;
@@ -112,7 +112,7 @@ export function hardCase({ L, W, H, foam, t, lid, kerf = 3, sheetW = 2440, sheet
   const area = panels.reduce((a, p) => a + p.w * p.h * p.qty, 0);
   const hardware = { Engsel: outer.L > 600 ? 3 : 2, Pengunci: 2, Handle: 1, 'Siku sudut': 8 };
   return { inner, outer, base, lid, panels, foams, hardware,
-    weightKg: area * t * 1e-9 * 600, layout: nest(panels, sheetW, sheetH, kerf) };
+    weightKg: area * t * 1e-9 * density, layout: nest(panels, sheetW, sheetH, kerf) };
 }
 
 /** Susun potongan per baris (shelf packing) pada lembaran. */
