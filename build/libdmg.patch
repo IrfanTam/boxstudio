@@ -1,0 +1,39 @@
+--- libdmg.orig/hfs/hfslib.c	2026-12-30 13:28:19.559836821 +0000
++++ libdmg/hfs/hfslib.c	2026-12-30 13:28:19.573765823 +0000
+@@ -313,6 +313,18 @@
+ 			list = list->next;
+ 		}
+ 		
++		struct stat info;
++		ASSERT(lstat(ent->d_name, &info) == 0, "lstat");
++		if(S_ISLNK(info.st_mode)) {
++			char target[1024];
++			ssize_t size = readlink(ent->d_name, target, sizeof(target) - 1);
++			ASSERT(size > 0, "readlink");
++			target[size] = '\0';
++			printf("symlink: %s -> %s\n", fullName, target); fflush(stdout);
++			ASSERT(makeSymlink(fullName, target, volume), "makeSymlink");
++			continue;
++		}
++		
+ 		if((tmp = opendir(ent->d_name)) != NULL) {
+ 			closedir(tmp);
+ 			printf("folder: %s\n", fullName); fflush(stdout);
+@@ -337,6 +349,7 @@
+ 			writeToHFSFile(outFile, file, volume);
+ 			file->close(file);
+ 			free(outFile);
++			chmodFile(fullName, info.st_mode & 0777, volume);
+ 			
+ 			if(strncmp(fullName, "/Applications/", sizeof("/Applications/") - 1) == 0) {
+ 				testBuffer[0] = '\0';
+--- libdmg.orig/dmg/CMakeLists.txt	2026-12-30 13:28:19.558480585 +0000
++++ libdmg/dmg/CMakeLists.txt	2026-12-30 13:28:19.574206371 +0000
+@@ -19,7 +19,6 @@
+ add_library(dmg adc.c base64.c checksum.c dmgfile.c dmglib.c filevault.c io.c partition.c resources.c udif.c)
+ 
+ IF(OPENSSL_FOUND)
+-	add_definitions(-DHAVE_CRYPT)
+ 	include_directories(${OPENSSL_INCLUDE_DIR})
+ 	target_link_libraries(dmg ${CRYPTO_LIBRARIES})
+ 	IF(WIN32)
