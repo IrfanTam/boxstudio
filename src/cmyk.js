@@ -1,14 +1,11 @@
 // PDF desain dalam CMYK: warna sisi, bentuk, dan teks tetap vektor (bisa diedit);
 // gambar menjadi objek terpisah. Halaman 2 berisi garis potong dan lipat.
-import { BLEED, center, image } from './design.js';
+import { cmyk, profile, toInk } from './color.js';
+import { bytes, covers } from './winansi.js';
+import { BLEED, center, image, paintItem, shapePoints, lineWidth, lineStart, fontOf } from './design.js';
 
 const MM = 72 / 25.4;
 const n = v => +v.toFixed(3);
-export function cmyk(hex) {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const k = 1 - Math.max(r, g, b);
-  return k >= 1 ? [0, 0, 0, 1] : [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k];
-}
 const fillColor = hex => `${cmyk(hex).map(n).join(' ')} k`;
 const strokeColor = hex => `${cmyk(hex).map(n).join(' ')} K`;
 const path = pts => `${pts.map(([x, y], i) => `${n(x)} ${n(y)} ${i ? 'l' : 'm'}`).join(' ')} h`;
@@ -30,33 +27,33 @@ function clipPath(panels) {
 }
 
 const FONTS = {
-  'sans-serif': ['Helvetica', 'Helvetica-Bold'], serif: ['Times-Roman', 'Times-Bold'], monospace: ['Courier', 'Courier-Bold'],
+  // urutan: biasa, tebal, miring, tebal miring
+  'sans-serif': ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Helvetica-BoldOblique'], serif: ['Times-Roman', 'Times-Bold', 'Times-Italic', 'Times-BoldItalic'], monospace: ['Courier', 'Courier-Bold', 'Courier-Oblique', 'Courier-BoldOblique'],
 };
 const FONT_NAMES = Object.values(FONTS).flat();
 
-const bytes = s => Uint8Array.from(s, ch => (ch.charCodeAt(0) < 256 ? ch.charCodeAt(0) : 63));
 const pdfText = s => s.replace(/[\\()]/g, '\\$&');
 const deflate = async data => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
 
 /** Piksel RGBA -> CMYK + lapisan transparansi. */
 async function pixels(it) {
-  const img = image(it.src);
-  await img.decode();
-  const scale = Math.min(300 / 25.4, 3000 / Math.max(it.w, it.h));
+  const text = it.type === 'text', img = text ? null : image(it.src);
+  await img?.decode();
+  // simbol, QR, dan barcode perlu tepi yang tajam
+  const scale = Math.min((text || it.src.startsWith('data:image/svg') ? 900 : 300) / 25.4, 3000 / Math.max(it.w, it.h));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(it.w * scale)); c.height = Math.max(1, Math.round(it.h * scale));
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(img, 0, 0, c.width, c.height);
+  if (text) {
+    ctx.scale(c.width / it.w, c.height / it.h);
+    paintItem(ctx, { ...it, rot: 0, opacity: 1, clip: false, panel: 0, u: 0.5, v: 0.5 }, [{ box: { x: 0, y: 0, w: it.w, h: it.h } }]);
+  } else ctx.drawImage(img, 0, 0, c.width, c.height);
   const src = ctx.getImageData(0, 0, c.width, c.height).data, count = c.width * c.height;
   const color = new Uint8Array(count * 4), alpha = new Uint8Array(count);
+  const pure = text || it.src.startsWith('data:image/svg');
   for (let i = 0; i < count; i++) {
-    const r = src[4 * i] / 255, g = src[4 * i + 1] / 255, b = src[4 * i + 2] / 255, k = 1 - Math.max(r, g, b), d = 1 - k || 1;
-    color[4 * i] = Math.round((1 - r - k) / d * 255);
-    color[4 * i + 1] = Math.round((1 - g - k) / d * 255);
-    color[4 * i + 2] = Math.round((1 - b - k) / d * 255);
-    color[4 * i + 3] = Math.round(k * 255);
-    if (k >= 1) color.fill(0, 4 * i, 4 * i + 3);
     alpha[i] = src[4 * i + 3];
+    if (alpha[i]) toInk(src[4 * i], src[4 * i + 1], src[4 * i + 2], color, 4 * i, pure);
   }
   return { w: c.width, h: c.height, color: await deflate(color), alpha: await deflate(alpha) };
 }
@@ -75,30 +72,39 @@ export async function cmykPDF(d, design, panels, name) {
   const art = ['q', base, `1 j ${BLEED * 2} w`, ...panels.map((p, i) => `${strokeColor(color(i))} ${path(p.pts)} S`),
     '0.3 w', ...panels.map((p, i) => `${strokeColor(color(i))} ${fillColor(color(i))} ${path(p.pts)} B`),
     '0 j', clipPath(panels)];
+  const alphas = [1];
   for (const it of design.items) {
-    const [x, y] = center(it, panels), a = it.rot * Math.PI / 180, { w, h } = it;
-    art.push('q', `${n(Math.cos(a))} ${n(Math.sin(a))} ${n(-Math.sin(a))} ${n(Math.cos(a))} ${n(x)} ${n(y)} cm`);
-    if (it.type === 'image') {
-      const p = await pixels(it);
+    if (it.hidden) continue;
+    // huruf yang tidak ada di font PDF bawaan dicetak sebagai gambar tajam, bukan diganti tanda tanya
+    const drawn = it.type === 'text' && !covers(it.text.replaceAll('\n', ''));
+    const [x, y] = center(it, panels), a = it.rot * Math.PI / 180, w = it.w + (drawn ? it.size : 0), h = it.h + (drawn ? it.size : 0);
+    art.push('q');
+    if (it.clip && panels[it.panel]) art.push(`${path(panels[it.panel].pts)} W n`);
+    if (it.opacity < 1) { if (!alphas.includes(it.opacity)) alphas.push(it.opacity); art.push(`/G${alphas.indexOf(it.opacity)} gs`); }
+    art.push(`${n(Math.cos(a))} ${n(Math.sin(a))} ${n(-Math.sin(a))} ${n(Math.cos(a))} ${n(x)} ${n(y)} cm`);
+    if (it.type !== 'text' && (it.flipX || it.flipY)) art.push(`${it.flipX ? -1 : 1} 0 0 ${it.flipY ? -1 : 1} 0 0 cm`);
+    if (it.type === 'image' || drawn) {
+      const p = await pixels({ ...it, w, h });
       const stream = (space, data, extra = '') => [`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /${space} /BitsPerComponent 8 /Filter /FlateDecode${extra} /Length ${data.length} >>\nstream\n`, data, '\nendstream'];
       const mask = add(stream('DeviceGray', p.alpha));
       images.push(add(stream('DeviceCMYK', p.color, ` /SMask ${mask} 0 R`)));
       art.push(`${n(w)} 0 0 ${n(-h)} ${n(-w / 2)} ${n(h / 2)} cm /Im${images.length - 1} Do`);
     } else if (it.type === 'text') {
-      const font = (FONTS[it.font] ?? FONTS['sans-serif'])[it.bold ? 1 : 0];
-      measure.font = `${it.bold ? 'bold ' : ''}100px ${it.font}`;
+      const font = (FONTS[it.font] ?? FONTS['sans-serif'])[(it.bold ? 1 : 0) + (it.italic ? 2 : 0)];
+      measure.font = fontOf(it);
       const lines = it.text.split('\n');
+      const widths = lines.map(l => lineWidth(measure, l, it)), widest = Math.max(...widths);
       art.push(fillColor(it.fill));
       lines.forEach((line, i) => {
-        const tx = -measure.measureText(line).width * it.size / 200;
+        const tx = lineStart(it, widths[i], widest) * it.size / 100;
         const ty = (i - (lines.length - 1) / 2) * it.size * 1.2 + it.size * 0.35;
-        art.push(`BT /F${FONT_NAMES.indexOf(font)} ${n(it.size)} Tf 1 0 0 -1 ${n(tx)} ${n(ty)} Tm (${pdfText(line)}) Tj ET`);
+        art.push(`BT /F${FONT_NAMES.indexOf(font)} ${n(it.size)} Tf ${n(it.spacing ?? 0)} Tc 1 0 0 -1 ${n(tx)} ${n(ty)} Tm (${pdfText(line)}) Tj ET`);
       });
     } else {
       if (it.type === 'ellipse') {
         const rx = w / 2, ry = h / 2, cx = rx * 0.5523, cy = ry * 0.5523;
         art.push(`${n(rx)} 0 m ${n(rx)} ${n(cy)} ${n(cx)} ${n(ry)} 0 ${n(ry)} c ${n(-cx)} ${n(ry)} ${n(-rx)} ${n(cy)} ${n(-rx)} 0 c ${n(-rx)} ${n(-cy)} ${n(-cx)} ${n(-ry)} 0 ${n(-ry)} c ${n(cx)} ${n(-ry)} ${n(rx)} ${n(-cy)} ${n(rx)} 0 c h`);
-      } else art.push(`${n(-w / 2)} ${n(-h / 2)} ${n(w)} ${n(h)} re`);
+      } else art.push(path(shapePoints(it)));
       const stroked = it.strokeW > 0, filled = !it.noFill;
       if (stroked) art.push(`${n(it.strokeW)} w ${strokeColor(it.stroke)}`);
       if (filled) art.push(fillColor(it.fill));
@@ -110,13 +116,16 @@ export async function cmykPDF(d, design, panels, name) {
   const open = l => l.map(([x, y], i) => `${n(x)} ${n(y)} ${i ? 'l' : 'm'}`).join(' ') + ' S';
   const lines = ['q', base, '0.25 w', '1 0.6 0 0 K [3 1.5] 0 d', ...d.crease.map(open), '0 1 1 0 K [] 0 d', ...d.cut.map(open), 'Q',
     `0 0 0 1 k BT /F0 7 Tf ${n(2 * MM)} ${n(2 * MM)} Td (${pdfText(`${name} - garis potong dan lipat, skala 1:1`)}) Tj ET`];
+  const states = alphas.map((v, i) => `/G${i} << /Type /ExtGState /ca ${n(v)} /CA ${n(v)} >>`).join(' ');
   const xobj = images.map((id, i) => `/Im${i} ${id} 0 R`).join(' ');
   const kids = [art, lines].map(ops => {
     const body = bytes(ops.join('\n'));
     const content = add([`<< /Length ${body.length} >>\nstream\n`, body, '\nendstream']);
-    return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(W * MM)} ${n(H * MM)}] /Resources << /Font << ${fonts} >> /XObject << ${xobj} >> >> /Contents ${content} 0 R >>`);
+    return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(W * MM)} ${n(H * MM)}] /Resources << /Font << ${fonts} >> /XObject << ${xobj} >> /ExtGState << ${states} >> >> /Contents ${content} 0 R >>`);
   });
-  objs[0] = '<< /Type /Catalog /Pages 2 0 R >>';
+  // profil warna ikut di dalam file, supaya percetakan tahu warna ini dibuat untuk standar apa
+  const icc = profile(), out39 = add([`<< /N 4 /Filter /FlateDecode /Length ${icc.length} >>\nstream\n`, icc, '\nendstream']);
+  objs[0] = `<< /Type /Catalog /Pages 2 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (FOGRA39) /RegistryName (http://www.color.org) /Info (Coated FOGRA39) /DestOutputProfile ${out39} 0 R >>] >>`;
   objs[1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
   const chunks = [];
   let len = 0;

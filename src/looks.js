@@ -1,6 +1,7 @@
 // Rupa bahan di pratinjau 3D: gelombang kardus, serat kayu, akrilik, dan plastik cetak 3D.
 import * as THREE from 'three';
 import { MATERIALS, COLORS } from './materials.js';
+import { outline } from './foam.js';
 
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
 /** Angka acak yang selalu sama, supaya serat tidak berubah saat model digambar ulang. */
@@ -159,4 +160,44 @@ export function sample(mode, id, t) {
   else plyEdge(ctx, c.width, c.height, t);
   c.style.width = `${w}px`; c.style.height = `${h}px`;
   return c;
+}
+
+// ---------- isi dus ----------
+const beads = () => once('beads', () => {
+  const c = canvas(512, 512), ctx = c.getContext('2d'), rnd = seeded(11);
+  ctx.fillStyle = '#f3f4f4'; ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * 512, y = rnd() * 512, q = 7 + rnd() * 5;
+    ctx.fillStyle = `rgba(255,255,255,${0.5 + rnd() * 0.5})`; ctx.strokeStyle = 'rgba(150,158,165,.38)';
+    ctx.beginPath(); ctx.arc(x, y, q, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  }
+  return c;
+});
+const pores = () => once('pores', () => {
+  const c = canvas(256, 256), ctx = c.getContext('2d'), rnd = seeded(5);
+  ctx.fillStyle = '#55606e'; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(25,32,42,.35)' : 'rgba(150,163,180,.25)'; ctx.fillRect(rnd() * 256, rnd() * 256, 1.6, 1.6); }
+  return c;
+});
+/** Balok busa atau styrofoam dengan rongga sesuai alatnya. Dasar di y = 0, tengah di x dan z. */
+export function foamBlock(kind, { L, W, H, items }) {
+  const map = texture(kind === 'sterofoam' ? beads() : pores()), g = new THREE.Group();
+  map.repeat.set(1 / 70, 1 / 70); // koordinat ekstrusi dalam mm
+  const look = new THREE.MeshStandardMaterial({ ...(kind === 'karton' ? { color: 0xc49a62 } : { map }), roughness: 0.95 }), line = new THREE.LineBasicMaterial({ color: 0x64748b });
+  const levels = [...new Set([0, ...items.map(i => Math.min(i.depth, H)), H])].sort((a, b) => a - b);
+  levels.slice(1).forEach((to, n) => {
+    const from = levels[n], s = new THREE.Shape([[0, 0], [L, 0], [L, W], [0, W]].map(q => new THREE.Vector2(...q)));
+    for (const i of items) if (Math.min(i.depth, H) >= to) {
+      const hole = new THREE.Path(), e = 0.05, x0 = Math.max(e, i.x), y0 = Math.max(e, i.y), x1 = Math.min(L - e, i.x + i.w), y1 = Math.min(W - e, i.y + i.h);
+      if (x1 <= x0 || y1 <= y0) continue;
+      hole.setFromPoints(outline(i).slice(0, -1).map(([x, y]) => new THREE.Vector2(Math.min(L - e, Math.max(e, x)), Math.min(W - e, Math.max(e, y)))));
+      s.holes.push(hole);
+    }
+    const geo = new THREE.ExtrudeGeometry(s, { depth: to - from, bevelEnabled: false, curveSegments: 32 }), m = new THREE.Mesh(geo, look);
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), line));
+    m.rotation.x = Math.PI / 2; // y pola -> z, kedalaman ke bawah
+    m.position.set(-L / 2, H - from, -W / 2);
+    g.add(m);
+  });
+  return g;
 }
