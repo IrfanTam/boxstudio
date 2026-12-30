@@ -872,6 +872,7 @@ function update() {
   if (state.mode === 'carton') boxTabs();
   $('#peekbox').hidden = !hasInner() || inShip();
   $('#plan').hidden = true;
+  $('#where').textContent = $('#where').title = state.project.name.trim() || 'Tanpa nama';
   $('#cap2').textContent = $('#note2').textContent = '';
   $('#foldbox').hidden = state.mode !== 'carton' || inShip();
   $('#open').hidden = state.mode === 'carton';
@@ -1024,7 +1025,8 @@ fillIcons(document);
 
 function setMode(m) {
   state.mode = m;
-  $('#kind').innerHTML = `${icon(ICONS[m])}${KINDS[m]}`;
+  $('#kind').innerHTML = icon(ICONS[m]);
+  $('#kind').title = KINDS[m];
   buildForm();
   update();
 }
