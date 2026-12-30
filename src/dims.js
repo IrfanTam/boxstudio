@@ -86,18 +86,12 @@ export function dimensions(d, panels, size) {
       const name = [p.box.w, p.box.h, ...list.flatMap(h => [h.x0 - p.box.x, h.y0 - p.box.y, h.x1 - h.x0, h.y1 - h.y0])].map(Math.round).join();
       if (measured.has(name)) return;
       measured.add(name);
-      const columns = [];
-      for (const h of [...list].sort((a, b) => a.x0 - b.x0)) { const c = columns.find(q => Math.abs(q[0].x0 - h.x0) < 1); if (c) c.push(h); else columns.push([h]); }
-      const b = p.box, done = new Set();
-      columns.forEach(column => {
-        const rows = column.map(h => `${Math.round(h.y0)}-${Math.round(h.y1)}`).join();
-        if (!done.has(rows)) out.push(...chain('y', cluster([b.y, ...column.flatMap(q => [q.y0, q.y1]), b.y + b.h]), Math.min(Math.max(...column.map(h => h.x1)) + step * 1.7, b.x + b.w - step * 0.3), Math.max(...column.map(h => h.x1))));
-        done.add(rows);
-      });
+      const b = p.box, right = Math.max(...list.map(h => h.x1)), columns = new Set(list.map(h => Math.round(h.x0))).size;
+      out.push(...chain('y', cluster([b.y, ...list.flatMap(q => [q.y0, q.y1]), b.y + b.h]), Math.min(right + step * 1.7, b.x + b.w - step * 0.3), right));
       // satu baris lubang diukur dalam satu rantai: lebar tiap lubang dan jaraknya
       const lines = [];
       for (const h of [...list].sort((a, b) => a.x0 - b.x0)) { const c = lines.find(q => Math.abs(q[0].y0 - h.y0) < 1); if (c) c.push(h); else lines.push([h]); }
-      for (const row of lines.length === 2 && columns.length === 2 && list.length === 4 ? [[list[0]]] : lines)
+      for (const row of lines.length === 2 && columns === 2 && list.length === 4 ? [[list[0]]] : lines)
         out.push(...chain('x', cluster(row.flatMap(h => [h.x0, h.x1])), row[0].y0 - step * 0.6, row[0].y0));
     });
     const bottom = y1 + used.bottom + step, right = left ? x0 - used.left - step : x1 + used.right + step, dir = left ? -1 : 1, edge = left ? x0 : x1;

@@ -22,16 +22,19 @@ export function preflight(design, panels, d) {
   const out = [];
   design.items.forEach(it => {
     // kotak dan lingkaran sering sengaja menyeberang garis, jadi tidak dicek
-    if (it.type !== 'text' && it.type !== 'image') return;
+    if (it.hidden || (it.type !== 'text' && it.type !== 'image')) return;
     const c = center(it, panels), a = it.rot * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
     const local = ([x, y]) => [(x - c[0]) * cos + (y - c[1]) * sin, (y - c[1]) * cos - (x - c[0]) * sin];
     const hw = it.w / 2, hh = (it.type === 'text' ? it.h * 0.85 : it.h) / 2;
     const near = (lines, m) => lines.some(l => l.some((p, i) => i && hits(local(l[i - 1]), local(p), hw + m, hh + m)));
     const name = label(it);
-    if (near(d.cut, 0)) out.push(`${name} terkena garis potong.`);
-    else if (near(d.crease, 0)) out.push(`${name} terkena garis lipat.`);
-    else if (!panels.some(p => inside(c, p.pts))) out.push(`${name} berada di luar pola.`);
-    else if (near([...d.cut, ...d.crease], SAFE - 0.01)) out.push(`${name} kurang dari ${SAFE} mm dari garis potong/lipat.`);
+    // gambar yang sengaja dipotong di tepi sisi memang menyentuh garis
+    if (!(it.clip && it.type === 'image')) {
+      if (near(d.cut, 0)) out.push(`${name} terkena garis potong.`);
+      else if (near(d.crease, 0)) out.push(`${name} terkena garis lipat.`);
+      else if (!panels.some(p => inside(c, p.pts))) out.push(`${name} berada di luar pola.`);
+      else if (near([...d.cut, ...d.crease], SAFE - 0.01)) out.push(`${name} kurang dari ${SAFE} mm dari garis potong/lipat.`);
+    }
     if (it.type === 'image' && !it.src.startsWith('data:image/svg')) {
       const img = image(it.src), dpi = img.naturalWidth && Math.min(img.naturalWidth / it.w, img.naturalHeight / it.h) * 25.4;
       if (dpi && dpi < 150) out.push(`${name} bisa pecah: hanya ${Math.round(dpi)} dpi (minimal 150). Kecilkan atau pakai gambar lebih besar.`);

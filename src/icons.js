@@ -7,6 +7,14 @@ const PATHS = {
   qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6M14 20h3', minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', front: 'M12 19V5M6 11l6-6 6 6', back: 'M12 5v14M6 13l6 6 6-6', center: 'M12 3v18M3 12h18M8 8h8v8H8z',
   expand: 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7', box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', case: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  pointer: 'M5 3l14 8-6 2-3 6z', hand: 'M8 13V6a1.5 1.5 0 0 1 3 0v5V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7c-3 0-4-2-6-6-1-2 1-3 2-2z',
+  alignL: 'M4 3v18M8 6h12v4H8zM8 14h7v4H8z', alignC: 'M12 3v3M12 10v4M12 18v3M5 6h14v4H5zM8 14h8v4H8z', alignR: 'M20 3v18M4 6h12v4H4zM9 14h7v4H9z',
+  alignT: 'M3 4h18M6 8h4v12H6zM14 8h4v7h-4z', alignM: 'M3 12h3M10 12h4M18 12h3M6 5h4v14H6zM14 8h4v8h-4z', alignB: 'M3 20h18M6 4h4v12H6zM14 9h4v7h-4z',
+  spreadH: 'M4 4v16M20 4v16M9 7h6v10H9z', spreadV: 'M4 4h16M4 20h16M7 9h10v6H7z', flipH: 'M12 3v18M9 7v10H3zM15 7v10h6z', flipV: 'M3 12h18M7 9h10V3zM7 15h10v6z',
+  top: 'M5 4h14M12 20V8M7 13l5-5 5 5', bottom: 'M5 20h14M12 4v12M7 11l5 5 5-5', group: 'M4 4h11v11H4zM9 9h11v11H9z', ungroup: 'M3 3h8v8H3zM13 13h8v8h-8z',
+  eye: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', eyeoff: 'M4 4l16 16M9 6.500A10 10 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3 3.500M6 8a17 17 0 0 0-4 4s4 6 10 6a10 10 0 0 0 4-1',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', unlock: 'M6 11h12v9H6zM8 11V7a4 4 0 0 1 7.500-1.500', barcode: 'M4 5v14M7 5v14M10 5v14M12 5v14M16 5v14M20 5v14', symbol: 'M4 4h16v16H4zM9 7h6l-.5 4a2.500 2.500 0 0 1-5 0zM12 14v3M9.500 17h5',
+  triangle: 'M12 5l8 14H4z', star: 'M12 3l2.700 5.900 6.300.7-4.700 4.300 1.300 6.300L12 17l-5.600 3.200 1.300-6.300L3 9.600l6.300-.7z', view: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M10 15v4',
   check: 'M4 12l5 5L20 6', close: 'M6 6l12 12M18 6L6 18',
 };
 export const icon = name => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
