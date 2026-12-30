@@ -12,7 +12,7 @@ export function toSVG(d) {
 
 /** DXF R12, layer CUT (merah) dan CREASE (biru). Sumbu Y dibalik ke konvensi CAD.
  * Dengan dims, ditambah layer DIMENSI (garis, panah, angka) yang bisa dimatikan sebelum memotong. */
-export function toDXF(d, dims = [], size = 5) {
+export function toDXF(d, dims = [], size = 5, texts = []) {
   const out = [0, 'SECTION', 2, 'ENTITIES'];
   const add = (lines, layer, color) => {
     for (const l of lines) for (let i = 1; i < l.length; i++) {
@@ -30,6 +30,7 @@ export function toDXF(d, dims = [], size = 5) {
     for (const [a, b, c] of s.arrows) out.push(0, 'SOLID', 8, 'DIMENSI', 62, 7, ...pt(10, a), ...pt(11, b), ...pt(12, c), ...pt(13, c));
     out.push(0, 'TEXT', 8, 'DIMENSI', 62, 7, ...pt(10, [s.x, s.y]), 40, f(size), 1, s.text, 50, s.rot, 72, 1, ...pt(11, [s.x, s.y]), 73, 2);
   }
+  for (const q of texts) out.push(0, 'TEXT', 8, 'DIMENSI', 62, 7, ...pt(10, [q.x, q.y]), 40, f(size), 1, q.text, 72, 1, ...pt(11, [q.x, q.y]), 73, 2);
   out.push(0, 'ENDSEC', 0, 'EOF');
   return out.join('\n') + '\n';
 }

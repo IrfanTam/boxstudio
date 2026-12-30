@@ -7,7 +7,7 @@ const MIN = 1.5; // segmen lebih pendek dari ini tidak diberi angka
 const DETAIL = 5; // kelonggaran kecil di tepi flap tidak perlu angka sendiri
 const EM = 1.35; // tinggi huruf kapital -> ukuran font
 
-const cluster = list => {
+export const cluster = list => {
   const out = [];
   for (const v of [...list].sort((a, b) => a - b)) if (!out.length || v - out.at(-1) > 0.6) out.push(v);
   return out;
@@ -17,7 +17,7 @@ const cluster = list => {
  * dim: { axis: 'x' | 'y', from, to, at, ext: [e1, e2] }
  * axis = arah yang diukur, at = posisi garis dimensi, ext = awal garis bantu tiap ujung.
  */
-const chain = (axis, stops, at, ext) => stops.slice(1).map((to, i) => ({ axis, from: stops[i], to, at, ext: Array.isArray(ext) ? [ext[i], ext[i + 1]] : [ext, ext] }))
+export const chain = (axis, stops, at, ext) => stops.slice(1).map((to, i) => ({ axis, from: stops[i], to, at, ext: Array.isArray(ext) ? [ext[i], ext[i + 1]] : [ext, ext] }))
   .filter(q => q.to - q.from >= MIN);
 
 /** size = tinggi angka dalam mm pola. Mengembalikan dim dan ruang yang dibutuhkan di tiap sisi. */

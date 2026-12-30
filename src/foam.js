@@ -9,7 +9,7 @@ export function problems(items, area, H) {
   const bad = new Set(), notes = [];
   items.forEach((a, i) => {
     if (a.x < GAP || a.y < GAP || a.x + a.w > area.L - GAP || a.y + a.h > area.W - GAP) { bad.add(i); notes.push(`${a.name}: kurang dari ${GAP} mm dari tepi busa`); }
-    if (a.depth > H) notes.push(`${a.name}: kedalaman melebihi tinggi alat (${H} mm)`);
+    if (a.depth > H) notes.push(`${a.name}: kedalaman melebihi tebal busa (${H} mm)`);
     items.forEach((b, j) => {
       if (j <= i) return;
       if (a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP) { bad.add(i); bad.add(j); notes.push(`${a.name} dan ${b.name}: jarak kurang dari ${GAP} mm`); }
@@ -31,7 +31,7 @@ export function arrange(items, maxL) {
   return { L, W: y + row + GAP };
 }
 
-const outline = i => (i.shape === 'bulat'
+export const outline = i => (i.shape === 'bulat'
   ? Array.from({ length: 73 }, (_, k) => [i.x + i.w / 2 + i.w / 2 * Math.cos(k * Math.PI / 36), i.y + i.h / 2 + i.h / 2 * Math.sin(k * Math.PI / 36)])
   : [[i.x, i.y], [i.x + i.w, i.y], [i.x + i.w, i.y + i.h], [i.x, i.y + i.h], [i.x, i.y]]);
 
@@ -41,19 +41,20 @@ export function foamDrawing(items, area) {
 }
 
 /** Editor tampilan atas: seret alat untuk memindahkan. */
-export function foamEditor(host, { items, area, H, onChange, onFit }) {
+export function foamEditor(host, { items, area, H, onChange, onFit, color = '#475569', through = false }) {
   const NS = 'http://www.w3.org/2000/svg';
   host.innerHTML = '<div class="bar"></div><div class="stage"></div>';
   const [bar, stage] = host.children;
   const button = (text, fn) => Object.assign(document.createElement('button'), { type: 'button', textContent: text, onclick: fn });
   const add = shape => {
     const size = Math.round(Math.min(area.L, area.W) / 4);
-    items.push({ name: `Alat ${items.length + 1}`, shape, w: size, h: size, depth: Math.min(H, 50), x: GAP, y: GAP });
+    items.push({ name: `Alat ${items.length + 1}`, shape, w: size, h: size, depth: through ? H : Math.min(H, 50), x: GAP, y: GAP });
     onChange(true);
   };
   bar.append(button('+ Alat kotak', () => add('kotak')), button('+ Alat bulat', () => add('bulat')));
-  if (items.length) bar.append(button('Susun otomatis', () => { arrange(items, area.L); onChange(true); }), button('Sesuaikan ukuran koper', onFit));
-  const { bad, notes } = problems(items, area, H);
+  if (items.length) bar.append(button('Susun otomatis', () => { arrange(items, area.L); onChange(true); }));
+  if (items.length && onFit) bar.append(button('Sesuaikan ukuran koper', onFit));
+  const { bad, notes } = problems(items, area, through ? Infinity : H);
   if (notes.length) bar.append(Object.assign(document.createElement('span'), { className: 'warn', textContent: `⚠ ${notes[0]}${notes.length > 1 ? ` (+${notes.length - 1} lagi)` : ''}` }));
 
   const svg = document.createElementNS(NS, 'svg'), m = Math.max(area.L, area.W) * 0.04;
@@ -64,7 +65,7 @@ export function foamEditor(host, { items, area, H, onChange, onFit }) {
     parent.append(e);
     return e;
   };
-  node('rect', { width: area.L, height: area.W, fill: '#475569' });
+  node('rect', { width: area.L, height: area.W, fill: color, stroke: '#94a3b8', 'vector-effect': 'non-scaling-stroke' });
   items.forEach((it, i) => {
     const g = node('g', { transform: `translate(${it.x},${it.y})`, 'data-item': i, style: 'cursor:move' });
     const style = { fill: '#38bdf8', stroke: bad.has(i) ? '#ef4444' : '#0c4a6e', 'stroke-width': bad.has(i) ? 4 : 1.5, 'vector-effect': 'non-scaling-stroke' };

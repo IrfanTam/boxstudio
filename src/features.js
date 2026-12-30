@@ -65,6 +65,7 @@ function pen(pageH) {
       ops.push(s.rot ? `0 g BT /F1 ${f(pt)} Tf 0 1 -1 0 ${X(x + low)} ${Y(y + half)} Tm (${s.text}) Tj ET` : `0 g BT /F1 ${f(pt)} Tf ${X(x - half)} ${Y(y + low)} Td (${s.text}) Tj ET`);
     },
     text(x, y, s, size = 9) { ops.push(`0 g BT /F1 ${size} Tf ${X(x)} ${Y(y)} Td (${esc(s)}) Tj ET`); },
+    label(x, y, s, size) { ops.push(`0 g BT /F1 ${f(size)} Tf ${X(x - [...String(s)].length * size * 0.5 / MM / 2)} ${Y(y)} Td (${esc(s)}) Tj ET`); },
     clip(x, y, w, h) { ops.push(`q ${X(x)} ${Y(y + h)} ${f(w * MM)} ${f(h * MM)} re W n`); },
     unclip() { ops.push('Q'); },
     image(x, y, w, h) { ops.push(`q ${f(w * MM)} 0 0 ${f(h * MM)} ${X(x)} ${Y(y + h)} cm /Im Do Q`); },
@@ -148,7 +149,7 @@ export function sheetPDF({ title, project, company, date, rows, drawing, image }
 
 const SCALES = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50];
 /** Gambar dimensi A3: pola dengan ukuran tiap panel, flap, dan lubang. dimsFor(size) menghitung dimensi. */
-export function dimensionPDF({ d, dimsFor, title, project, company, date, rows, image }) {
+export function dimensionPDF({ d, dimsFor, title, project, company, date, rows, image, texts, legend = 'Merah: potong. Biru putus-putus: lipat.' }) {
   const W = 420, H = 297, m = 10, block = 44, g = pen(H);
   const area = { x: m + 4, y: m + 4, w: W - 2 * m - 8, h: H - 2 * m - block - 8 };
   // skala bulat terbesar yang memuat pola beserta dimensinya; angka tetap 2,6 mm di kertas
@@ -156,6 +157,7 @@ export function dimensionPDF({ d, dimsFor, title, project, company, date, rows, 
   for (n of SCALES) {
     size = 2.6 * n;
     dims = dimsFor(size); e = extent(d, dims, size);
+    for (const q of texts?.(size) ?? []) e.y1 = Math.max(e.y1, q.y + size);
     if ((e.x1 - e.x0) / n <= area.w && (e.y1 - e.y0) / n <= area.h) break;
   }
   const place = { s: 1 / n, x: area.x + (area.w - (e.x1 - e.x0) / n) / 2 - e.x0 / n, y: area.y + (area.h - (e.y1 - e.y0) / n) / 2 - e.y0 / n };
@@ -163,6 +165,7 @@ export function dimensionPDF({ d, dimsFor, title, project, company, date, rows, 
   d.crease.forEach(l => g.line(mv(l), 'crease'));
   d.cut.forEach(l => g.line(mv(l), 'cut'));
   for (const q of dims) g.dim(q, size, place);
+  for (const q of texts?.(size) ?? []) g.label(place.x + q.x / n, place.y + q.y / n, q.text, size / n * MM * 1.35);
   // kepala gambar
   const y = H - m - block, x1 = 74, x2 = 180;
   g.line([[m, m], [W - m, m], [W - m, H - m], [m, H - m], [m, m]]);
@@ -176,11 +179,12 @@ export function dimensionPDF({ d, dimsFor, title, project, company, date, rows, 
   g.text(x1 + 4, y + 16, title, 10);
   g.text(x1 + 4, y + 23, company || '-', 9);
   g.text(x1 + 4, y + 31, `Skala 1:${String(n).replace('.', ',')} (A3)    Satuan: mm    Tanggal: ${date}`, 9);
-  g.text(x1 + 4, y + 39, 'Merah: potong. Biru putus-putus: lipat.', 8);
-  rows.slice(0, 10).forEach(([k, v], i) => {
-    const x = x2 + 4 + Math.floor(i / 5) * 112, ry = y + 8 + (i % 5) * 7.6;
+  g.text(x1 + 4, y + 39, legend, 8);
+  const columns = Math.max(2, Math.min(3, Math.ceil(rows.length / 5))), wide = 224 / columns;
+  rows.slice(0, 15).forEach(([k, v], i) => {
+    const x = x2 + 4 + Math.floor(i / 5) * wide, ry = y + 8 + (i % 5) * 7.6;
     g.text(x, ry, k, 8);
-    g.text(x + 40, ry, v, 9);
+    g.text(x + (columns > 2 ? 34 : 40), ry, v, columns > 2 ? 8 : 9);
   });
   return makePDF([{ w: W, h: H, content: g.content(), image }]);
 }
