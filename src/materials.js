@@ -8,6 +8,7 @@ export const MATERIALS = {
     b: { name: 'B-flute', out: '#c8a06a', back: '#b8945f', waves: [[6.4, 1]] },
     c: { name: 'C-flute', out: '#c8a06a', back: '#b8945f', waves: [[7.8, 1]] },
     bc: { name: 'BC double wall', out: '#c8a06a', back: '#b8945f', waves: [[6.4, 3], [7.8, 4]] },
+    board: { name: 'Karton tebal (greyboard)', out: '#ffffff', back: '#a39f95', side: '#aaa69c' },
     ivory: { name: 'Ivory', out: '#ffffff', back: '#f7f3e8', side: '#ece6d6' },
     duplex: { name: 'Duplex', out: '#ffffff', back: '#a8a59d', side: '#98958d' },
   },
@@ -26,9 +27,10 @@ export const MATERIALS = {
 
 const flute = [['e', 'E-flute (1,5 mm)', 1.5], ['b', 'B-flute (3 mm)', 3], ['c', 'C-flute (4 mm)', 4], ['bc', 'BC double wall (7 mm)', 7]];
 const thin = [['ivory', 'Ivory 310 gsm (0,4 mm)', 0.4], ['duplex', 'Duplex 400 gsm (0,5 mm)', 0.5], ['e', 'E-flute (1,5 mm)', 1.5]];
+const board = [1.5, 2, 2.5, 3].map(t => ['board', `Karton tebal ${String(t).replace('.', ',')} mm`, t]);
 const CASE = [['multiplex', 'Multiplex 9 mm', 9], ['multiplex', 'Multiplex 12 mm', 12], ['multiplex', 'Multiplex 15 mm', 15], ['akrilik', 'Akrilik 5 mm', 5]];
 /** Pilihan bahan [id, label, tebal] untuk satu jenis desain. */
-export const presets = (mode, type) => mode === 'case' ? CASE : ['rsc', 'hsc', 'fol', 'mailer', 'lock', 'carry'].includes(type) ? flute : thin;
+export const presets = (mode, type) => mode === 'case' ? CASE : type === 'rigid' ? board : ['rsc', 'hsc', 'fol', 'mailer', 'lock', 'carry'].includes(type) ? flute : thin;
 
 /** Tebak bahan dari tebalnya, untuk proyek lama yang belum menyimpan nama bahan. */
 export function guess(mode, { type, t }) {

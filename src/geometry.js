@@ -1,13 +1,15 @@
 // Semua satuan dalam milimeter.
 export const r = (n) => Math.round(n * 10) / 10;
 
-export function finish(cut, crease) {
+/** marks: takik yang perlu diukur di gambar dimensi, {x0, x1, y0, y1}. */
+export function finish(cut, crease, marks) {
   const pts = [...cut.flat(), ...crease.flat()];
   const minX = Math.min(...pts.map(p => p[0])), minY = Math.min(...pts.map(p => p[1]));
   const mv = l => l.map(p => [p[0] - minX, p[1] - minY]);
   const c = cut.map(mv), k = crease.map(mv);
   const all = [...c.flat(), ...k.flat()];
-  return { cut: c, crease: k, width: Math.max(...all.map(p => p[0])), height: Math.max(...all.map(p => p[1])) };
+  return { cut: c, crease: k, width: Math.max(...all.map(p => p[0])), height: Math.max(...all.map(p => p[1])),
+    ...(marks && { marks: marks.map(m => ({ x0: m.x0 - minX, x1: m.x1 - minX, y0: m.y0 - minY, y1: m.y1 - minY })) }) };
 }
 
 /** Garis tertutup dengan ujung setengah lingkaran, untuk lubang tangan. */
@@ -128,7 +130,7 @@ export const lock = p => mailer({ ...p, ears: true });
 /** Ukuran sisi dari garis lipat ke garis lipat, seperti yang tertulis di gambar dimensi. */
 export function panelSize(type, { L, W, H, t }) {
   const add = { rsc: [1, 1, 2], hsc: [1, 1, 1], tuck: [1, 1, 1], snap: [1, 1, 2], sleeve: [1, 0, 1], mailer: [3, 1, 1], lock: [3, 1, 1], tray: [2, 2, 1],
-    fol: [1, 1, 2 * overlapLayers({ L, W, t })], hang: [1, 1, 1], carry: [1, 1, 3], gable: [1, 1, 1], drawer: [2, 2, 1] }[type];
+    fol: [1, 1, 2 * overlapLayers({ L, W, t })], hang: [1, 1, 1], carry: [1, 1, 3], gable: [1, 1, 1], drawer: [2, 2, 1], rigid: [2, 2, 1] }[type];
   return [L, W, H].map((v, i) => r(v + add[i] * t));
 }
 
@@ -136,6 +138,7 @@ export function panelSize(type, { L, W, H, t }) {
 export function outerSize(type, { L, W, H, t }) {
   const layers = { rsc: [2, 2, 4], hsc: [2, 2, 2], tuck: [2, 2, 2], snap: [2, 2, 3], sleeve: [2, 0, 2],
     fol: [2, 2, 2 * overlapLayers({ L, W, t }) + 2], hang: [2, 2, 2], carry: [2, 2, 4] }[type];
+  if (type === 'rigid') return [L + 4 * t + 2, W + 4 * t + 2, H + 2 * t + 1].map(r);
   return layers ? [L, W, H].map((v, i) => r(v + layers[i] * t)) : null;
 }
 

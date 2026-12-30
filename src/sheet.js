@@ -74,24 +74,73 @@ export function netArea(d) {
   return d.cut.reduce((s, l, i) => s + (all.some((b, j) => j !== i && b[0] < all[i][0] && b[1] < all[i][1] && b[2] > all[i][2] && b[3] > all[i][3]) ? 0 : area(l)), 0);
 }
 
-/** Susunan terbaik pola d di lembar W x H. Item: {x, y, flip (180 derajat), turn (90 derajat)}. */
-export function layoutSheet(d, { W, H, margin = 10, gap = 5, turn = false }) {
-  const w = W - 2 * margin, h = H - 2 * margin, tries = [];
+/** Potongan yang terpisah dalam satu pola (alas dan tutup, laci dan selongsong), masing-masing dari titik nol. */
+export function pieces(d) {
+  const box = l => [Math.min(...l.map(p => p[0])), Math.min(...l.map(p => p[1])), Math.max(...l.map(p => p[0])), Math.max(...l.map(p => p[1]))];
+  const within = (a, b) => a[0] > b[0] - 0.01 && a[1] > b[1] - 0.01 && a[2] < b[2] + 0.01 && a[3] < b[3] + 0.01, all = d.cut.map(box);
+  const outer = d.cut.map((_, i) => i).filter(i => !all.some((b, j) => j !== i && within(all[i], b) && !(within(b, all[i]) && j > i)));
+  return outer.map(i => all[i]).sort((a, b) => a[0] - b[0]).map(b => {
+    const mine = list => list.filter(l => within(box(l), b)).map(l => l.map(([x, y]) => [x - b[0], y - b[1]]));
+    return { cut: mine(d.cut), crease: mine(d.crease), width: b[2] - b[0], height: b[3] - b[1] };
+  });
+}
+/** Semua cara menyusun satu potongan di bidang w x h, dari titik nol. */
+function ways(d, w, h, gap, turn) {
+  const out = [];
   for (const t of turn ? [false, true] : [false]) {
     const lines = t ? d.cut.map(l => l.map(([x, y]) => [d.height - y, x])) : d.cut, [a, b] = t ? [d.height, d.width] : [d.width, d.height];
     const across = rows(lines, a, b, w, h, gap), down = rows(lines.map(swap), b, a, h, w, gap);
-    if (across) tries.push(across.items.map(i => ({ ...i, turn: t })));
-    if (down) tries.push(down.items.map(i => ({ ...i, x: i.y, y: i.x, turn: t })));
+    if (across) out.push(across.items.map(i => ({ ...i, turn: t, w: a, h: b })));
+    if (down) out.push(down.items.map(i => ({ ...i, x: i.y, y: i.x, turn: t, w: a, h: b })));
   }
-  const items = tries.reduce((a, b) => (b.length > a.length ? b : a), []).map(i => ({ ...i, x: i.x + margin, y: i.y + margin }));
-  return { items, count: items.length, W, H, used: items.length * netArea(d) / (W * H) };
+  return out;
 }
-/** Gambar satu lembar berisi seluruh pola. */
-export function sheetDrawing(d, { items, W, H }) {
-  const move = (l, it) => l.map(([x, y]) => {
-    let [u, v] = it.turn ? [d.height - y, x] : [x, y];
-    if (it.flip) [u, v] = [(it.turn ? d.height : d.width) - u, (it.turn ? d.width : d.height) - v];
-    return [u + it.x, v + it.y];
+const most = list => list.reduce((a, b) => (b.length > a.length ? b : a), []);
+/** Dua potongan berbagi satu lembar, jumlahnya sama: potongan pertama di satu tepi, yang kedua di sisanya. */
+function shared(first, second, w, h, gap) {
+  let best = [];
+  for (const [p, s, room] of [['y', 'h', h], ['x', 'w', w]]) for (const a of first) for (const b of second) {
+    const end = i => i[p] + i[s], A = [...a].sort((m, n) => end(m) - end(n)), B = [...b].sort((m, n) => end(m) - end(n));
+    for (let n = best.length / 2 + 1; n <= Math.min(A.length, B.length); n++) {
+      const cut = end(A[n - 1]) + gap;
+      if (cut + end(B[n - 1]) > room + 1e-6) break;
+      best = [...A.slice(0, n).map(i => ({ ...i, part: 0 })), ...B.slice(0, n).map(i => ({ ...i, [p]: i[p] + cut, part: 1 }))];
+    }
+  }
+  return best;
+}
+/** Susunan terbaik pola d di lembar W x H untuk qty dus.
+ * sheets = isi tiap jenis lembar: [{x, y, flip (180 derajat), turn (90 derajat), part}]; each = jumlah potongan per jenis lembar bila dipisah.
+ * count = dus per lembar (rata-rata), total = lembar yang dibutuhkan. */
+export function layoutSheet(d, { W, H, margin = 10, gap = 5, turn = false, qty = 100 }) {
+  const w = W - 2 * margin, h = H - 2 * margin, net = netArea(d) / (W * H), parts = pieces(d), plans = [];
+  const plan = (sheets, count, total, use, each = null) => { if (count > 0) plans.push({ sheets, count, total, each, parts: use }); };
+  const whole = most(ways(d, w, h, gap, turn));
+  plan([whole], whole.length, Math.ceil(qty / whole.length), [d]);
+  if (parts.length === 2) {
+    const [a, b] = parts.map(p => ways(p, w, h, gap, turn)), mix = shared(a, b, w, h, gap), [A, B] = [most(a), most(b)];
+    plan([mix], mix.length / 2, Math.ceil(qty / (mix.length / 2)), parts);
+    if (A.length && B.length) plan([A, B.map(i => ({ ...i, part: 1 }))], 1 / (1 / A.length + 1 / B.length), Math.ceil(qty / A.length) + Math.ceil(qty / B.length), parts, [A.length, B.length]);
+  }
+  if (!plans.length) return { sheets: [], count: 0, total: 0, used: 0, each: null, parts, W, H };
+  // paling sedikit lembar; kalau sama, pilih yang jenis lembarnya paling sedikit
+  const best = plans.reduce((p, q) => (q.total < p.total ? q : p));
+  return { ...best, sheets: best.sheets.map(s => s.map(i => ({ ...i, part: i.part ?? 0, x: i.x + margin, y: i.y + margin }))), W, H, used: best.count * net };
+}
+/** Gambar tiap jenis lembar berisi seluruh pola, disusun ke bawah. */
+export function sheetDrawing({ sheets, parts, W, H }) {
+  const space = H * 0.12, cut = [], crease = [], frame = [];
+  sheets.forEach((items, n) => {
+    const oy = n * (H + space);
+    frame.push([[0, oy], [W, oy], [W, oy + H], [0, oy + H], [0, oy]]);
+    for (const it of items) {
+      const d = parts[it.part], move = l => l.map(([x, y]) => {
+        let [u, v] = it.turn ? [d.height - y, x] : [x, y];
+        if (it.flip) [u, v] = [(it.turn ? d.height : d.width) - u, (it.turn ? d.width : d.height) - v];
+        return [u + it.x, v + it.y + oy];
+      });
+      cut.push(...d.cut.map(move)); crease.push(...d.crease.map(move));
+    }
   });
-  return { cut: items.flatMap(i => d.cut.map(l => move(l, i))), crease: items.flatMap(i => d.crease.map(l => move(l, i))), frame: [[[0, 0], [W, 0], [W, H], [0, H], [0, 0]]], width: W, height: H };
+  return { cut, crease, frame, width: W, height: sheets.length * (H + space) - space };
 }

@@ -1,6 +1,7 @@
 // Rupa bahan di pratinjau 3D: gelombang kardus, serat kayu, akrilik, dan plastik cetak 3D.
 import * as THREE from 'three';
 import { MATERIALS, COLORS } from './materials.js';
+import { outline } from './foam.js';
 
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) });
 /** Angka acak yang selalu sama, supaya serat tidak berubah saat model digambar ulang. */
@@ -189,7 +190,7 @@ export function foamBlock(kind, { L, W, H, items }) {
     for (const i of items) if (Math.min(i.depth, H) >= to) {
       const hole = new THREE.Path(), e = 0.05, x0 = Math.max(e, i.x), y0 = Math.max(e, i.y), x1 = Math.min(L - e, i.x + i.w), y1 = Math.min(W - e, i.y + i.h);
       if (x1 <= x0 || y1 <= y0) continue;
-      if (i.shape === 'bulat') hole.absellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, 2 * Math.PI, true); else hole.setFromPoints([[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(q => new THREE.Vector2(...q)));
+      hole.setFromPoints(outline(i).slice(0, -1).map(([x, y]) => new THREE.Vector2(Math.min(L - e, Math.max(e, x)), Math.min(W - e, Math.max(e, y)))));
       s.holes.push(hole);
     }
     const geo = new THREE.ExtrudeGeometry(s, { depth: to - from, bevelEnabled: false, curveSegments: 32 }), m = new THREE.Mesh(geo, look);

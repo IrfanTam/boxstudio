@@ -94,6 +94,7 @@ export function dimensions(d, panels, size) {
       for (const row of lines.length === 2 && columns === 2 && list.length === 4 ? [[list[0]]] : lines)
         out.push(...chain('x', cluster(row.flatMap(h => [h.x0, h.x1])), row[0].y0 - step * 0.6, row[0].y0));
     });
+    for (const m of d.marks ?? []) if (m.x0 > x0 && m.x1 < x1) out.push(...chain('x', [m.x0, m.x1], m.y0 - step * 0.6, m.y0), ...chain('y', [m.y0, m.y1], m.x1 + step * 0.9, m.x1));
     const bottom = y1 + used.bottom + step, right = left ? x0 - used.left - step : x1 + used.right + step, dir = left ? -1 : 1, edge = left ? x0 : x1;
     out.push(...chain('x', xs, bottom, y1), ...chain('y', ys, right, edge));
     if (xs.length > 2) out.push(...chain('x', [x0, x1], bottom + step, y1));

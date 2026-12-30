@@ -2,12 +2,12 @@ Unicode true
 !include MUI2.nsh
 Name "BoxStudio"
 BrandingText "PT Visi Rekayasa Nusantara"
-VIProductVersion "1.2.0.0"
+VIProductVersion "1.3.0.0"
 VIAddVersionKey "ProductName" "BoxStudio"
 VIAddVersionKey "CompanyName" "PT Visi Rekayasa Nusantara"
 VIAddVersionKey "LegalCopyright" "PT Visi Rekayasa Nusantara"
 VIAddVersionKey "FileDescription" "BoxStudio Setup"
-VIAddVersionKey "FileVersion" "1.2.0"
+VIAddVersionKey "FileVersion" "1.3.0"
 OutFile "../out/BoxStudio-Setup-Windows.exe"
 InstallDir "$LOCALAPPDATA\Programs\BoxStudio"
 RequestExecutionLevel user
@@ -28,7 +28,7 @@ Section
   CreateShortcut "$DESKTOP\BoxStudio.lnk" "$INSTDIR\BoxStudio.exe"
   WriteRegStr HKCU "${UN}" "DisplayName" "BoxStudio"
   WriteRegStr HKCU "${UN}" "Publisher" "PT Visi Rekayasa Nusantara"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.2.0"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.3.0"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\BoxStudio.exe"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

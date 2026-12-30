@@ -2,7 +2,7 @@
 import { finish, r, slotHole, trayPart, tuck } from './geometry.js';
 import { findPanels, foldTree } from './fold.js';
 import { chain, cluster, dimensions, mm } from './dims.js';
-import { cleanItems, foamDrawing, outline, problems } from './foam.js';
+import { cleanItems, foamDrawing, notchR, outline, problems, reach } from './foam.js';
 
 export const FILLS = { tanpa: 'Tanpa pengisi', sekat: 'Sekat karton', dudukan: 'Dudukan karton', busa: 'Busa', sterofoam: 'Styrofoam' };
 export const KITS = { tutup: 'Tertutup, tutup selip', buka: 'Terbuka di atas' };
@@ -139,7 +139,7 @@ export function threeViews({ L, W, H, items }) {
   const cut = [rect(0, 0, L, H), rect(0, oy, L, W), rect(ox, 0, W, H), ...items.map(i => outline(i).map(([x, y]) => [x, y + oy]))];
   // rongga dilihat dari samping: garis putus-putus; yang tembus tidak punya dasar
   const cave = (x, w, depth) => (depth >= H ? [[[x, 0], [x, H]], [[x + w, 0], [x + w, H]]] : [[[x, 0], [x, depth], [x + w, depth], [x + w, 0]]]);
-  const crease = items.flatMap(i => [...cave(i.x, i.w, i.depth), ...cave(ox + i.y, i.h, i.depth)]);
+  const crease = items.flatMap(i => { const q = reach(i); return [...cave(q.x, q.w, i.depth), ...cave(ox + q.y, q.h, i.depth)]; });
   const d = { cut, crease, width: ox + W, height: oy + W };
   const dims = size => {
     const step = size * 2.4, xs = cluster([0, ...items.flatMap(i => [i.x, i.x + i.w]), L]), ys = cluster([0, ...items.flatMap(i => [i.y, i.y + i.h]), W]).map(y => y + oy);
@@ -152,12 +152,13 @@ export function threeViews({ L, W, H, items }) {
       if (!listed('x', i.x, i.x + i.w)) out.push(...chain('x', [i.x, i.x + i.w], oy + i.y + Math.min(size * 1.9, i.h * 0.3), oy + i.y));
       if (!listed('y', oy + i.y, oy + i.y + i.h)) out.push(...chain('y', [oy + i.y, oy + i.y + i.h], i.x + Math.min(size * 1.9, i.w * 0.3), i.x));
     }
+    for (const i of items) { const q = notchR(i); if (q) out.push(...(i.notch === 'x' ? chain('y', [oy + i.y + i.h / 2 - q, oy + i.y + i.h / 2 + q], i.x + i.w - size, i.x + i.w) : chain('x', [i.x + i.w / 2 - q, i.x + i.w / 2 + q], oy + i.y + i.h - size, oy + i.y + i.h))); }
     const seen = new Set();
     for (const i of items) if (i.depth < H && !seen.has(i.depth)) { seen.add(i.depth); out.push(...chain('y', [0, i.depth], i.x + i.w / 2, i.x + i.w / 2)); }
     return out;
   };
   const texts = size => [{ x: L / 2, y: H + size * 2.6, text: 'Tampak depan' }, { x: ox + W / 2, y: H + size * 2.6, text: 'Tampak samping kiri' }, { x: L / 2, y: oy + W + size * 8, text: 'Tampak atas' },
     ...items.map((i, n) => ({ x: i.x + i.w / 2, y: oy + i.y + i.h / 2, text: String.fromCharCode(65 + n % 26) }))];
-  const rows = items.map((i, n) => [`${String.fromCharCode(65 + n % 26)}. ${i.name}`.slice(0, 26), `${i.shape === 'bulat' ? `diameter ${mm(i.w)}` : `${mm(i.w)} x ${mm(i.h)}`}, ${i.depth >= H ? 'tembus' : `dalam ${mm(i.depth)}`}`]);
+  const rows = items.map((i, n) => [`${String.fromCharCode(65 + n % 26)}. ${i.name}`.slice(0, 26), `${i.shape === 'bulat' ? `diameter ${mm(i.w)}` : `${mm(i.w)} x ${mm(i.h)}`}, ${i.depth >= H ? 'tembus' : `dalam ${mm(i.depth)}`}${i.notch ? `, takik ${mm(2 * notchR(i))}` : ''}`]);
   return { d, dims, texts, rows };
 }

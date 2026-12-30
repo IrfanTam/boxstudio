@@ -60,5 +60,45 @@ export function drawer({ L, W, H, t, glue = 15 }) {
   const x = [0, glue, glue + l, glue + l + h, glue + 2 * l + h, glue + 2 * l + 2 * h].map(v => v + x0);
   const q = Math.min(12, l / 6), bite = m => Array.from({ length: 11 }, (_, i) => [m + q * Math.cos(Math.PI * i / 10), y1 - q * Math.sin(Math.PI * i / 10)]);
   const o = [[x[1], y0], [x[5], y0], [x[5], y1], ...bite((x[3] + x[4]) / 2), ...bite((x[1] + x[2]) / 2), [x[1], y1], [x[0], y1 - 6], [x[0], y0 + 6], [x[1], y0]];
-  return finish([tray.cut, o], [...tray.crease, ...[1, 2, 3, 4].map(i => [[x[i], y0], [x[i], y1]])]);
+  return finish([tray.cut, o], [...tray.crease, ...[1, 2, 3, 4].map(i => [[x[i], y0], [x[i], y1]])], [{ x0: (x[1] + x[2]) / 2 - q, x1: (x[1] + x[2]) / 2 + q, y0: y1 - q, y1 }]);
+}
+
+/** Kertas pembungkus rigid box, tebal dalam mm (art paper 150 gsm). */
+export const WRAP = 0.2;
+const LOOSE = 1.5; // selisih ukuran dalam tutup dengan luar alas
+/** Ukuran luar alas dan tutup rigid box. lidH = tinggi dalam tutup, 0 = menutup penuh. */
+export function rigidParts({ L, W, H, t, lidH = 0 }) {
+  const full = H + t, deep = lidH > 0 ? Math.min(full, Math.max(lidH, 10)) : full, l = L + 2 * t, w = W + 2 * t;
+  return [{ l, w, h: H + t }, { l: l + LOOSE + 2 * t, w: w + LOOSE + 2 * t, h: deep + t }];
+}
+const beside = (a, b, gap = 20) => { const dx = Math.max(...a.cut.map(p => p[0])) - Math.min(...b.cut.map(p => p[0])) + gap, mv = l => l.map(([x, y]) => [x + dx, y]); return finish([a.cut, mv(b.cut)], [...a.crease, ...b.crease.map(mv)]); };
+/** Rigid box, lembar pembungkus: dinding, telinga sudut, lalu kertas dilipat melewati bibir dan masuk ke dalam. */
+export function rigid(p) {
+  const { t } = p;
+  return beside(...rigidParts(p).map(({ l, w, h }) => {
+    const k = Math.min(15, (h - t) * 0.6), a = Math.min(15, w / 2 - 2), q = t + 2;
+    const half = [[0, -h], [1, -h], [1, -h - t], [q, -h - t], [q, -h - t - k], [l - q, -h - t - k], [l - q, -h - t], [l - 1, -h - t], [l - 1, -h], [l, -h], [l + a, 3 - h], [l + a, 0], [l, 0],
+      [l + h, 1], [l + h, t], [l + h + t, t], [l + h + t, q], [l + h + t + k, q], [l + h + t + k, w - q], [l + h + t, w - q], [l + h + t, w - t], [l + h, w - t], [l + h, w - 1], [l, w], [l + a, w]];
+    const cut = [...half, ...half.map(([x, y]) => [l - x, w - y])];
+    const crease = [[[0, 0], [l, 0]], [[0, w], [l, w]], [[0, 0], [0, w]], [[l, 0], [l, w]]];
+    for (const x of [0, l]) crease.push([[x, -h], [x, 0]], [[x, w], [x, w + h]]);
+    for (const [y, s] of [[-h, -1], [w + h, 1]]) crease.push([[1, y], [l - 1, y]], [[q, y + s * t], [l - q, y + s * t]]);
+    for (const [x, s] of [[-h, -1], [l + h, 1]]) crease.push([[x, t], [x, w - t]], [[x + s * t, q], [x + s * t, w - q]]);
+    return { cut: [...cut, cut[0]], crease };
+  }));
+}
+/** Rigid box, karton tebal: satu lembar silang per bagian, dilipat pada alur V 90 derajat di sisi dalam. */
+export function rigidBoard(p) {
+  const { t } = p;
+  return beside(...rigidParts(p).map(({ l, w, h }) => ({
+    cut: [[0, 0], [0, -h], [l, -h], [l, 0], [l, t], [l + h, t], [l + h, w - t], [l, w - t], [l, w], [l, w + h], [0, w + h], [0, w], [0, w - t], [-h, w - t], [-h, t], [0, t], [0, 0]],
+    crease: [[[0, 0], [l, 0]], [[0, w], [l, w]], [[0, t], [0, w - t]], [[l, t], [l, w - t]]] })));
+}
+/** Bagian panel pembungkus yang berlapis karton tebal: [x, y, lebar, tinggi], atau null. */
+export function rigidSlab(panels, i, t) {
+  const p = panels[i], b = p.box;
+  if (p.parent === null) return [b.x, b.y, b.w, b.h];
+  if (!p.wall) return null;
+  const c = panels[p.parent].box;
+  return p.hinge.vertical ? [b.x < c.x ? b.x : b.x + t, c.y + t, b.w - t, c.h - 2 * t] : [c.x, b.y < c.y ? b.y : b.y + t, c.w, b.h - t];
 }

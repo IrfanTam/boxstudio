@@ -11,7 +11,7 @@ export function panelNames(panels, type) {
   const turn = new Matrix4().makeRotationFromEuler(new Euler(Math.PI / 2, Math.PI, 0, 'YXZ')), flat = new Euler(-Math.PI / 2, 0, 0);
   const rootOf = i => (panels[i].parent === null ? i : rootOf(panels[i].parent));
   const roots = [...new Set(panels.map((_, i) => rootOf(i)))];
-  const lidRoot = type === 'tray' ? roots.reduce((a, b) => (panels[a].box.x > panels[b].box.x ? a : b)) : -1;
+  const lidRoot = type === 'tray' || type === 'rigid' ? roots.reduce((a, b) => (panels[a].box.x > panels[b].box.x ? a : b)) : -1;
   const biggest = Math.max(...panels.map(p => p.area));
   return panels.map((p, i) => {
     const lid = rootOf(i) === lidRoot;
@@ -22,6 +22,8 @@ export function panelNames(panels, type) {
     let name = ay >= ax && ay >= az ? (y > 0 ? 'Atas' : 'Bawah') : ax >= az ? (x > 0 ? 'Kanan' : 'Kiri') : z > 0 ? 'Depan' : 'Belakang';
     if (lid) name = `Tutup ${name.toLowerCase()}`;
     if (type === 'drawer') name = `${isLying(panels, i) ? 'Laci' : 'Selongsong'} ${name.toLowerCase()}`;
+    if (type === 'rigid' && p.parent !== null && !p.wall) return 'Lidah';
+    if (p.hinge?.vertical && !p.base && !p.glue) return name; // dinding, walau sempit
     if (p.links.length === 1 && p.area < biggest * 0.25 && Math.min(p.box.w, p.box.h) < 40) name = 'Lidah';
     return name;
   });

@@ -1,5 +1,6 @@
 // Ikon garis 24x24 dan pemberitahuan singkat.
 const PATHS = {
+  home: 'M4 11l8-7 8 7M6 10v10h4v-6h4v6h4V10', keys: 'M3 7h18v11H3zM7 11v.01M10.500 11v.01M14 11v.01M17 11v.01M8 14.500h8',
   menu: 'M4 6h16M4 12h16M4 18h16', undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3',
   open: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', save: 'M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M7 21v-7h8v7',
   export: 'M12 15V3M7 8l5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8v.01',

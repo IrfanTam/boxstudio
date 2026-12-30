@@ -3,15 +3,24 @@ import { r } from './geometry.js';
 
 export const GAP = 10;
 export const cleanItems = list => (Array.isArray(list) ? list : []).filter(i => i && [i.w, i.h, i.depth, i.x, i.y].every(Number.isFinite))
-  .map(i => ({ name: String(i.name ?? 'Alat').slice(0, 40), shape: i.shape === 'bulat' ? 'bulat' : 'kotak', w: i.w, h: i.shape === 'bulat' ? i.w : i.h, depth: i.depth, x: i.x, y: i.y }));
+  .map(i => ({ name: String(i.name ?? 'Alat').slice(0, 40), shape: i.shape === 'bulat' ? 'bulat' : 'kotak', w: i.w, h: i.shape === 'bulat' ? i.w : i.h, depth: i.depth, x: i.x, y: i.y, ...((i.notch === 'x' || i.notch === 'y') && { notch: i.notch, notchD: i.notchD > 0 && i.notchD < 1000 ? i.notchD : 24 }) }));
+
+/** Takik jari: setengah lingkaran di dua sisi rongga, supaya alat mudah diangkat. x = kiri dan kanan, y = depan dan belakang. */
+export const NOTCHES = [['', 'Tanpa takik'], ['x', 'Kiri dan kanan'], ['y', 'Depan dan belakang']];
+/** Jari-jari takik; tidak pernah lebih lebar dari sisi tempatnya. */
+export const notchR = i => (i.notch ? Math.min((i.notchD > 0 ? i.notchD : 24) / 2, (i.notch === 'x' ? i.h : i.w) * 0.45) : 0);
+/** Kotak yang memuat rongga beserta takiknya. */
+export const reach = i => { const q = notchR(i), [a, b] = i.notch === 'x' ? [q, 0] : [0, q]; return { x: i.x - a, y: i.y - b, w: i.w + 2 * a, h: i.h + 2 * b }; };
 
 export function problems(items, area, H) {
   const bad = new Set(), notes = [];
-  items.forEach((a, i) => {
+  items.forEach((it, i) => {
+    const a = { ...it, ...reach(it) };
     if (a.x < GAP || a.y < GAP || a.x + a.w > area.L - GAP || a.y + a.h > area.W - GAP) { bad.add(i); notes.push(`${a.name}: kurang dari ${GAP} mm dari tepi busa`); }
     if (a.depth > H) notes.push(`${a.name}: kedalaman melebihi tebal busa (${H} mm)`);
-    items.forEach((b, j) => {
+    items.forEach((other, j) => {
       if (j <= i) return;
+      const b = { ...other, ...reach(other) };
       if (a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP) { bad.add(i); bad.add(j); notes.push(`${a.name} dan ${b.name}: jarak kurang dari ${GAP} mm`); }
     });
   });
@@ -20,18 +29,34 @@ export function problems(items, area, H) {
 
 /** Susun per baris lalu kembalikan ukuran minimum area busa. */
 export function arrange(items, maxL) {
-  const sorted = [...items].sort((a, b) => b.h - a.h);
-  const limit = Math.max(maxL, ...sorted.map(i => i.w + 2 * GAP));
+  const sorted = [...items].sort((a, b) => reach(b).h - reach(a).h);
+  const limit = Math.max(maxL, ...sorted.map(i => reach(i).w + 2 * GAP));
   let x = GAP, y = GAP, row = 0, L = 0;
   for (const it of sorted) {
-    if (x + it.w + GAP > limit) { x = GAP; y += row + GAP; row = 0; }
-    it.x = x; it.y = y;
-    x += it.w + GAP; row = Math.max(row, it.h); L = Math.max(L, x);
+    const q = reach(it);
+    if (x + q.w + GAP > limit) { x = GAP; y += row + GAP; row = 0; }
+    it.x = x + it.x - q.x; it.y = y + it.y - q.y;
+    x += q.w + GAP; row = Math.max(row, q.h); L = Math.max(L, x);
   }
   return { L, W: y + row + GAP };
 }
 
-export const outline = i => (i.shape === 'bulat'
+export function outline(i) {
+  const q = notchR(i);
+  if (!q) return plain(i);
+  const cx = i.x + i.w / 2, cy = i.y + i.h / 2, turn = i.notch === 'y', half = turn ? i.h / 2 : i.w / 2, out = [];
+  if (i.shape === 'bulat') for (let k = 0; k <= 180; k++) {
+    // gabungan lingkaran rongga dengan dua lingkaran takik, diukur dari pusat
+    const g = k * Math.PI / 90, c = Math.abs(turn ? Math.sin(g) : Math.cos(g)), far = q * q - half * half * (1 - c * c), rad = far > 0 ? Math.max(half, half * c + Math.sqrt(far)) : half;
+    out.push([cx + rad * Math.cos(g), cy + rad * Math.sin(g)]);
+  } else {
+    const side = turn ? i.w / 2 : i.h / 2, arc = Array.from({ length: 17 }, (_, k) => { const g = -Math.PI / 2 + Math.PI * k / 16; return [half + q * Math.cos(g), q * Math.sin(g)]; });
+    const right = [[half, -side], ...arc, [half, side]], all = [...right, ...right.map(([x, y]) => [-x, -y]), right[0]];
+    out.push(...all.map(([x, y]) => (turn ? [cx - y, cy + x] : [cx + x, cy + y])));
+  }
+  return out;
+}
+const plain = i => (i.shape === 'bulat'
   ? Array.from({ length: 73 }, (_, k) => [i.x + i.w / 2 + i.w / 2 * Math.cos(k * Math.PI / 36), i.y + i.h / 2 + i.h / 2 * Math.sin(k * Math.PI / 36)])
   : [[i.x, i.y], [i.x + i.w, i.y], [i.x + i.w, i.y + i.h], [i.x, i.y + i.h], [i.x, i.y]]);
 
@@ -69,8 +94,7 @@ export function foamEditor(host, { items, area, H, onChange, onFit, color = '#47
   items.forEach((it, i) => {
     const g = node('g', { transform: `translate(${it.x},${it.y})`, 'data-item': i, style: 'cursor:move' });
     const style = { fill: '#38bdf8', stroke: bad.has(i) ? '#ef4444' : '#0c4a6e', 'stroke-width': bad.has(i) ? 4 : 1.5, 'vector-effect': 'non-scaling-stroke' };
-    if (it.shape === 'bulat') node('ellipse', { cx: it.w / 2, cy: it.h / 2, rx: it.w / 2, ry: it.h / 2, ...style }, g);
-    else node('rect', { width: it.w, height: it.h, rx: 2, ...style }, g);
+    node('polygon', { points: outline({ ...it, x: 0, y: 0 }).map(q => q.join()).join(' '), 'stroke-linejoin': 'round', ...style }, g);
     node('text', { x: it.w / 2, y: it.h / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': Math.min(m * 0.7, it.w / (it.name.length * 0.6)) }, g).textContent = it.name;
   });
   stage.append(svg);

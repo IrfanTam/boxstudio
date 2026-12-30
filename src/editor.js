@@ -14,6 +14,7 @@ const SHAPES = {
   Segitiga: { type: 'triangle', fill: '#10b981', square: true }, Bintang: { type: 'star', fill: '#f59e0b', square: true }, 'Segi enam': { type: 'hexagon', fill: '#8b5cf6', square: true },
   Panah: { type: 'arrow', fill: '#1f2a37' }, Garis: { type: 'rect', fill: '#1f2a37', line: true, name: 'Garis' },
 };
+const KEYS = { r: 'Kotak', o: 'Lingkaran', l: 'Garis', t: 'Teks' }; // seret atau klik di pola untuk membuatnya
 const LABELS = { image: 'Gambar', rect: 'Kotak', ellipse: 'Lingkaran', triangle: 'Segitiga', star: 'Bintang', hexagon: 'Segi enam', arrow: 'Panah' };
 const TYPE_ICON = { text: 'text', image: 'image', ellipse: 'ellipse', triangle: 'triangle', star: 'star' };
 const title = it => it.name || (it.type === 'text' ? it.text.split('\n')[0].slice(0, 40) || 'Teks' : LABELS[it.type]);
@@ -32,7 +33,7 @@ export function createEditor(host, onChange) {
 
   let stock = '#ffffff'; // warna bahan yang dipilih
   let design = emptyDesign(), panels = [], d = null, sel = [], face = null, view = { s: 1, x: 0, y: 0 }, drag = null;
-  let zoom = 1, pan = [0, 0], guides = [], names = [], replacing = null, hand = false, space = false;
+  let zoom = 1, pan = [0, 0], guides = [], names = [], replacing = null, hand = false, space = false, making = null;
   const show = { labels: true, safe: true, dims: true, magnet: true };
 
   const button = (text, fn, hint) => el('button', { type: 'button', textContent: text, onclick: fn, title: hint ?? text });
@@ -62,12 +63,32 @@ export function createEditor(host, onChange) {
     const s = el('select', { id, title: `Tambah ${label.toLowerCase()}` });
     s.add(new Option(label, ''));
     for (const name of options) s.add(new Option(name, name));
-    s.onchange = () => { const name = s.value; s.value = ''; if (name) fn(name); };
+    s.onchange = () => { const name = s.value; s.value = ''; s.blur(); if (name) fn(name); };
     return s;
   }
-  function addShape(name) {
+  function shapeOf(name) {
     const { square, line, round, ...it } = SHAPES[name], b = base();
-    add({ ...it, w: r(square ? b / 3 : b / 2), h: line ? 1 : r(square ? b / 3 : b / 4), ...(round && { radius: r(b / 24) }) });
+    return { ...it, w: r(square ? b / 3 : b / 2), h: line ? 1 : r(square ? b / 3 : b / 4), ...(round && { radius: r(b / 24) }) };
+  }
+  const addShape = name => add(shapeOf(name));
+  const newText = () => ({ type: 'text', text: 'Nama Produk', size: r(base() / 10), bold: true });
+  /** Siapkan alat gambar: berikutnya seret di pola untuk membuatnya, atau klik untuk ukuran biasa. */
+  function arm(name) {
+    if (name) setHand(false);
+    making = name;
+    pointer.classList.toggle('on', !name && !hand);
+    canvas.style.cursor = name ? 'crosshair' : hand ? 'grab' : '';
+  }
+  /** Ukuran elemen yang sedang digambar, dari titik awal seretan ke posisi sekarang. */
+  function dragMake(p, e) {
+    const { p: [x0, y0], name } = drag;
+    if (name === 'Teks') return;
+    let dx = p[0] - x0, dy = p[1] - y0;
+    if (e.shiftKey && name !== 'Garis') { const m = Math.max(Math.abs(dx), Math.abs(dy)); dx = m * (Math.sign(dx) || 1); dy = m * (Math.sign(dy) || 1); }
+    if (name === 'Garis') { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+    if (!drag.item) { drag.item = blank(shapeOf(name)); design.items.push(drag.item); sel = [drag.item]; face = null; }
+    Object.assign(drag.item, { w: Math.max(name === 'Garis' ? 1 : 0.5, r(Math.abs(dx))), h: Math.max(name === 'Garis' ? 1 : 0.5, r(Math.abs(dy))) });
+    anchor(drag.item, [x0 + dx / 2, y0 + dy / 2], panels);
   }
   function addSymbol(name) {
     const src = SYMBOLS[name], s = r(base() / 4);
@@ -77,7 +98,7 @@ export function createEditor(host, onChange) {
   const pointer = tool('pointer', '', () => setHand(false), 'Pilih. Seret di area kosong untuk memilih banyak sekaligus (V)');
   const grab = tool('hand', '', () => setHand(true), 'Geser tampilan (H, atau tahan spasi)');
   function setHand(on) {
-    hand = on;
+    hand = on; making = null;
     pointer.classList.toggle('on', !on); grab.classList.toggle('on', on);
     canvas.style.cursor = on ? 'grab' : '';
   }
@@ -87,12 +108,12 @@ export function createEditor(host, onChange) {
   menu.append(toggle('Dimensi', 'dims'), toggle('Label sisi', 'labels'), toggle('Area aman', 'safe'), toggle('Tempel ke garis bantu', 'magnet'));
   document.addEventListener('pointerdown', e => { if (!options.contains(e.target)) options.open = false; });
   bar.append(pointer, grab, cut(),
-    tool('text', 'Teks', () => add({ type: 'text', text: 'Nama Produk', size: r(base() / 10), bold: true }), 'Tambah teks'),
-    tool('image', 'Gambar', () => { replacing = null; file.multiple = true; file.click(); }, 'Tambah gambar atau logo. Bisa memilih beberapa file sekaligus'),
+    tool('text', 'Teks', () => add(newText()), 'Tambah teks (T)'),
+    tool('image', 'Gambar', pickFiles, 'Tambah gambar atau logo (I). Bisa memilih beberapa file sekaligus'),
     picker('shapes', 'Bentuk', Object.keys(SHAPES), addShape), picker('symbols', 'Simbol', Object.keys(SYMBOLS), addSymbol),
-    tool('qr', 'QR', askQR, 'Tambah QR code'), tool('barcode', 'Barcode', askBarcode, 'Tambah barcode EAN-13'), cut(),
-    options, tool('minus', '', () => zoomBy(1 / 1.3), 'Perkecil tampilan'), tool('plus', '', () => zoomBy(1.3), 'Perbesar tampilan'),
-    tool('fit', '', () => { zoom = 1; pan = [0, 0]; draw(); }, 'Pas layar'), cut(),
+    tool('qr', 'QR', askQR, 'Tambah QR code (Q)'), tool('barcode', 'Barcode', askBarcode, 'Tambah barcode EAN-13 (B)'), cut(),
+    options, tool('minus', '', () => zoomBy(1 / 1.3), 'Perkecil tampilan (-)'), tool('plus', '', () => zoomBy(1.3), 'Perbesar tampilan (+)'),
+    tool('fit', '', fit, 'Pas layar (0)'), cut(),
     tool('trash', '', () => { Object.assign(design, emptyDesign()); face = null; select([]); }, 'Hapus semua desain (bisa diurungkan)'));
   setHand(false);
   function toggle(label, key) {
@@ -133,6 +154,7 @@ export function createEditor(host, onChange) {
     });
   }
 
+  function pickFiles() { replacing = null; file.multiple = true; file.click(); }
   // ---------- gambar dari file, seret, atau tempel ----------
   file.onchange = () => {
     const list = [...file.files];
@@ -379,6 +401,7 @@ export function createEditor(host, onChange) {
   });
 
   // ---------- tampilan ----------
+  function fit() { zoom = 1; pan = [0, 0]; draw(); }
   function zoomBy(k, at) {
     const shift = show.dims ? 15 : 0;
     const next = Math.min(8, Math.max(0.5, zoom * k)), ratio = next / zoom;
@@ -508,6 +531,7 @@ export function createEditor(host, onChange) {
     const p = point(e), more = e.shiftKey || e.ctrlKey || e.metaKey, screen = [e.clientX, e.clientY];
     if (hand || space || e.button === 1) { drag = { mode: 'pan', screen, pan: [...pan] }; canvas.style.cursor = 'grabbing'; return; }
     if (e.button !== 0) return;
+    if (making) { drag = { mode: 'make', screen, p, name: making }; return; }
     const f = frame();
     if (f && !more) {
       const start = { screen, p, f, list: f.list, from: snapshot(f.list) };
@@ -545,7 +569,7 @@ export function createEditor(host, onChange) {
       face = null;
       return draw();
     }
-    ({ move: dragMove, turn: dragTurn, size: dragSize })[drag.mode](p, e);
+    ({ move: dragMove, turn: dragTurn, size: dragSize, make: dragMake })[drag.mode](p, e);
     changed(false);
   };
   function dragMove(p, e) {
@@ -588,6 +612,7 @@ export function createEditor(host, onChange) {
     scaleItems(list, from, world(fix), k, panels);
   }
   function hover(p) {
+    if (making) return void (canvas.style.cursor = 'crosshair');
     if (hand || space) return void (canvas.style.cursor = 'grab');
     const f = frame(), g = f && grips(f).find(q => near(p, q.at));
     const dir = g && (Math.round((Math.atan2(g.j * f.h, g.i * f.w) * 180 / Math.PI + f.rot) / 45) + 8) % 4;
@@ -595,8 +620,17 @@ export function createEditor(host, onChange) {
   }
   canvas.onpointerup = canvas.onpointercancel = e => {
     if (!drag) return;
-    const { mode, moved, p, narrow, more } = drag;
+    const { mode, moved, p, narrow, more, name, item } = drag;
     drag = null; guides = [];
+    if (mode === 'make') {
+      arm(null);
+      if (item) return changed(true);
+      if (e.type !== 'pointerup') return;
+      const it = blank(name === 'Teks' ? newText() : shapeOf(name));
+      anchor(it, p, panels); design.items.push(it); select([it]);
+      if (name === 'Teks') props.querySelector('textarea')?.select();
+      return;
+    }
     if (mode === 'pan') { canvas.style.cursor = hand || space ? 'grab' : ''; return; }
     if (mode === 'marquee' && !moved) {
       const locked = hitAt(p, it => it.locked), i = panels.findIndex(q => inside(p, q.pts));
@@ -623,9 +657,17 @@ export function createEditor(host, onChange) {
     else if (ctrl && k === 'g') (e.shiftKey ? ungroup : group)();
     else if (ctrl) return;
     else if (k === ' ' && document.activeElement === canvas) { space = true; canvas.style.cursor = 'grab'; }
+    else if (k === 'escape' && making) arm(null);
     else if (k === 'escape' && (sel.length || face !== null)) { face = null; sel = []; refreshProps(); draw(); }
     else if (k === 'v') setHand(false);
     else if (k === 'h') setHand(true);
+    else if (KEYS[k]) arm(KEYS[k]);
+    else if (k === 'i') pickFiles();
+    else if (k === 'q') askQR();
+    else if (k === 'b') askBarcode();
+    else if (k === '0') fit();
+    else if (k === '+' || k === '=') zoomBy(1.3);
+    else if (k === '-') zoomBy(1 / 1.3);
     else if (!sel.length) return;
     else if (k === 'delete' || k === 'backspace') remove();
     else if (k === ']') order('up');

@@ -84,14 +84,16 @@ export const holesIn = (d, p) => d.cut.filter(l => {
   return b.w * b.h < p.area / 2 && inside([b.x + b.w / 2, b.y + b.h / 2], p.pts);
 });
 
-const BASE_ROOT = ['tray', 'mailer', 'lock'];
+const BASE_ROOT = ['tray', 'mailer', 'lock', 'rigid'];
 const LOCK_BASE = ['snap', 'carry', 'gable'];
 /** Panel yang alasnya di tengah (laci, tutup-alas, mailer) berbaring; lainnya berdiri. */
 export const isLying = (panels, i) => { while (panels[i].parent !== null) i = panels[i].parent; return !!panels[i].base; };
 const INSET = 0.8;
 export function foldTree(panels, type, t = 0) {
   const done = new Set();
-  const rank = i => [new Set(panels[i].links.map(l => l.to)).size, Math.round(panels[i].area), panels[i].box.y];
+  const near = i => new Set(panels[i].links.map(l => l.to));
+  // rigid box: dinding dan alasnya sama-sama bertetangga empat, tetapi hanya alas yang dikelilingi dinding
+  const rank = i => [type === 'rigid' ? [...near(i)].reduce((n, j) => n + near(j).size, 0) : near(i).size, Math.round(panels[i].area), panels[i].box.y];
   const order = panels.map((_, i) => i).sort((a, b) => { const x = rank(a), y = rank(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; });
   if (LOCK_BASE.includes(type) || type === 'hang') {
     // sisi depan = dinding ketiga dari kiri; produk biasanya didesain di sisi ini. Model gantungan: dinding pertama.
@@ -119,7 +121,11 @@ export function foldTree(panels, type, t = 0) {
         if (type === 'gable' && Math.abs(link.a[0] - link.b[0]) < 0.01 && (triangle(c) || triangle(par))) continue;
         done.add(link.to); queue.push(link.to);
         let stage = 0, angle = Math.PI / 2;
-        if (base) {
+        if (type === 'rigid') {
+          const wall = par.parent === null;
+          stage = wall ? (vertical ? 2 : 0) : vertical !== par.hinge.vertical ? 1 : par.wall ? 3 : 4;
+          c.wall = wall;
+        } else if (base) {
           if (par.parent === null) stage = vertical ? 2 : 0;
           else if (vertical && par.hinge.vertical) { stage = 3; angle = type !== 'tray' && type !== 'drawer' && par.parent === r ? Math.PI : angle; }
           else if (vertical) stage = par.stage === 4 ? 3 : 1;
@@ -138,10 +144,11 @@ export function foldTree(panels, type, t = 0) {
   // lidah = tekukan di ujung tutup, harus masuk ke dalam dinding
   // lidah lem: sempit, menempel di balik dinding seberang
   for (const p of boxed) if (!p.roof) {
-    p.glue = p.parent !== null && p.hinge.vertical && p.box.w <= 40 && !panels.some(c => c.parent === panels.indexOf(p));
+    p.glue = p.parent !== null && p.hinge.vertical && p.box.w <= 40 && !panels.some(c => c.parent === panels.indexOf(p) || (c.box.x < p.box.x - 1 && !c.base));
     p.tongue = p.parent !== null && !p.hinge.vertical && panels[p.parent].parent !== null && !panels[p.parent].hinge.vertical;
   }
-  if (boxed.length < panels.length) layerFlaps(panels);
+  if (type === 'rigid') for (const p of panels) Object.assign(p, { depth: p.stage === 1 ? 1 : 0, flip: false });
+  else if (boxed.length < panels.length) layerFlaps(panels);
   // berapa lembar bahan yang ada di luar panel ini setelah dirakit
   const below = p => { const q = panels[p.parent].box; return p.box.y + p.box.h / 2 > q.y + q.h / 2; };
   const flaps = boxed.filter(p => p.parent !== null && !p.hinge.vertical && !p.tongue && !p.roof);

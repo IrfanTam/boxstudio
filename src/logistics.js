@@ -15,7 +15,7 @@ export const CONTAINERS = {
   40: { name: '40 kaki', L: 12032, W: 2352, H: 2395, door: 2292, kg: 28750 },
   hc: { name: '40 kaki High Cube', L: 12032, W: 2350, H: 2700, door: 2597, kg: 28600 },
 };
-export const emptyPlan = () => ({ sheet: 'auto', sheetW: 2400, sheetH: 1200, margin: 10, gap: 5, turn: false, bySheet: false,
+export const emptyPlan = () => ({ sheet: 'auto', sheetW: 2400, sheetH: 1200, margin: 10, gap: 5, turn: false, bySheet: false, wrapSheet: true,
   weight: 0, ect: 0, days: '30', humid: '80', pattern: 'lurus', safety: 1.5, slack: 3, pallet: 'a', palL: 1200, palW: 1000, maxH: 1500, maxKg: 1000, box: '20', onPallet: true });
 export function cleanPlan(raw, sheets) {
   const out = emptyPlan();
@@ -43,6 +43,7 @@ export function packSize(type, p) {
 export function noStack(type, mat) {
   if (type === 'gable') return 'Box gable tidak bisa ditumpuk langsung, masukkan ke kardus kirim';
   if (type === 'sleeve') return 'Selongsong tidak menahan tumpukan sendiri';
+  if (type === 'rigid') return 'Rigid box tidak dihitung, kirim di dalam kardus gelombang';
   return Object.hasOwn(ECT, mat) ? '' : 'Bahan tipis tidak dihitung, kirim di dalam kardus gelombang';
 }
 /** Rumus McKee sederhana: BCT = 5,87 x ECT x akar(keliling x tebal). Hasil dalam newton. */
