@@ -1,6 +1,6 @@
 // Garis dimensi otomatis dari pola: rantai antar garis lipat, ukuran total, detail flap, dan lubang.
 // Satu hitungan dipakai bersama oleh layar, PDF, dan DXF. Semua satuan mm.
-import { inside } from './fold.js';
+import { bbox, holesIn } from './fold.js';
 
 export const mm = v => String(Math.round(v * 10) / 10).replace('.', ',');
 const MIN = 1.5; // segmen lebih pendek dari ini tidak diberi angka
@@ -29,7 +29,10 @@ export function dimensions(d, panels, size) {
   groups.forEach((group, g) => {
     const x0 = Math.min(...group.map(p => p.box.x)), x1 = Math.max(...group.map(p => p.box.x + p.box.w));
     const y0 = Math.min(...group.map(p => p.box.y)), y1 = Math.max(...group.map(p => p.box.y + p.box.h));
-    const folds = d.crease.filter(l => l.every(([x]) => x >= x0 - 1 && x <= x1 + 1));
+    const holes = group.map(p => holesIn(d, p).map(l => { const b = bbox(l); return { x0: b.x, x1: b.x + b.w, y0: b.y, y1: b.y + b.h }; }));
+    // lipatan lidah di dalam lubang tidak ikut rantai ukuran panel
+    const inHole = l => holes.flat().some(h => l.every(([x, y]) => x > h.x0 - 0.1 && x < h.x1 + 0.1 && y > h.y0 - 0.1 && y < h.y1 + 0.1));
+    const folds = d.crease.filter(l => l.every(([x]) => x >= x0 - 1 && x <= x1 + 1) && !inHole(l));
     const xs = cluster([x0, x1, ...folds.filter(l => Math.abs(l[0][0] - l[1][0]) < 0.01).map(l => l[0][0])]);
     const ys = cluster([y0, y1, ...folds.filter(l => Math.abs(l[0][1] - l[1][1]) < 0.01).map(l => l[0][1])]);
     const left = groups.length > 1 && g === 0; // potongan pertama diukur di kiri supaya tidak menumpuk
@@ -38,6 +41,7 @@ export function dimensions(d, panels, size) {
     const has = (list, v) => list.some(q => Math.abs(q - v) < 0.6);
     for (const p of group) {
       if (p.parent === null || group.some(c => panels[c.parent] === p)) continue;
+      if (Math.min(Math.abs(p.hinge.a[0] - p.hinge.b[0]), Math.abs(p.hinge.a[1] - p.hinge.b[1])) > 0.01) continue; // lipatan miring
       const { a, b, vertical } = p.hinge, u = vertical ? 1 : 0, v = 1 - u, base = a[v];
       const sign = p.box[vertical ? 'x' : 'y'] + p.box[vertical ? 'w' : 'h'] / 2 > base ? 1 : -1;
       const h0 = Math.min(a[u], b[u]), h1 = Math.max(a[u], b[u]);
@@ -74,16 +78,28 @@ export function dimensions(d, panels, size) {
         out.push(...chain(vertical ? 'x' : 'y', real, at, at));
       }
     }
-    // lubang di dalam panel
-    for (const p of group) {
-      const holes = d.cut.map(l => ({ x0: Math.min(...l.map(q => q[0])), x1: Math.max(...l.map(q => q[0])), y0: Math.min(...l.map(q => q[1])), y1: Math.max(...l.map(q => q[1])) }))
-        .filter(h => (h.x1 - h.x0) * (h.y1 - h.y0) < p.area / 2 && inside([(h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2], p.pts));
-      if (!holes.length) continue;
-      const first = Math.min(...holes.map(h => h.x0)), column = holes.filter(h => h.x0 - first < 1).sort((a, b) => a.y0 - b.y0);
-      const b = p.box, h = column[0];
-      out.push(...chain('y', cluster([b.y, ...column.flatMap(q => [q.y0, q.y1]), b.y + b.h]), h.x1 + step * 1.7, h.x1));
-      out.push(...chain('x', [h.x0, h.x1], h.y0 - step * 0.6, h.y0));
-    }
+    // lubang di dalam panel; bentuk yang sama cukup diukur sekali
+    const measured = new Set();
+    group.forEach((p, k) => {
+      const list = holes[k];
+      if (!list.length) return;
+      const name = [p.box.w, p.box.h, ...list.flatMap(h => [h.x0 - p.box.x, h.y0 - p.box.y, h.x1 - h.x0, h.y1 - h.y0])].map(Math.round).join();
+      if (measured.has(name)) return;
+      measured.add(name);
+      const columns = [];
+      for (const h of [...list].sort((a, b) => a.x0 - b.x0)) { const c = columns.find(q => Math.abs(q[0].x0 - h.x0) < 1); if (c) c.push(h); else columns.push([h]); }
+      const b = p.box, done = new Set();
+      columns.forEach(column => {
+        const rows = column.map(h => `${Math.round(h.y0)}-${Math.round(h.y1)}`).join();
+        if (!done.has(rows)) out.push(...chain('y', cluster([b.y, ...column.flatMap(q => [q.y0, q.y1]), b.y + b.h]), Math.min(Math.max(...column.map(h => h.x1)) + step * 1.7, b.x + b.w - step * 0.3), Math.max(...column.map(h => h.x1))));
+        done.add(rows);
+      });
+      // satu baris lubang diukur dalam satu rantai: lebar tiap lubang dan jaraknya
+      const lines = [];
+      for (const h of [...list].sort((a, b) => a.x0 - b.x0)) { const c = lines.find(q => Math.abs(q[0].y0 - h.y0) < 1); if (c) c.push(h); else lines.push([h]); }
+      for (const row of lines.length === 2 && columns.length === 2 && list.length === 4 ? [[list[0]]] : lines)
+        out.push(...chain('x', cluster(row.flatMap(h => [h.x0, h.x1])), row[0].y0 - step * 0.6, row[0].y0));
+    });
     const bottom = y1 + used.bottom + step, right = left ? x0 - used.left - step : x1 + used.right + step, dir = left ? -1 : 1, edge = left ? x0 : x1;
     out.push(...chain('x', xs, bottom, y1), ...chain('y', ys, right, edge));
     if (xs.length > 2) out.push(...chain('x', [x0, x1], bottom + step, y1));

@@ -78,66 +78,111 @@ export function findPanels(d) {
   return kept;
 }
 
-const BASE_ROOT = ['tray', 'mailer'];
+/** Lubang (garis potong tersendiri) yang berada di dalam satu panel. */
+export const holesIn = (d, p) => d.cut.filter(l => {
+  const b = bbox(l);
+  return b.w * b.h < p.area / 2 && inside([b.x + b.w / 2, b.y + b.h / 2], p.pts);
+});
+
+const BASE_ROOT = ['tray', 'mailer', 'lock'];
+const LOCK_BASE = ['snap', 'carry', 'gable'];
+/** Panel yang alasnya di tengah (laci, tutup-alas, mailer) berbaring; lainnya berdiri. */
+export const isLying = (panels, i) => { while (panels[i].parent !== null) i = panels[i].parent; return !!panels[i].base; };
 const INSET = 0.8;
-export function foldTree(panels, type) {
+export function foldTree(panels, type, t = 0) {
   const done = new Set();
   const rank = i => [new Set(panels[i].links.map(l => l.to)).size, Math.round(panels[i].area), panels[i].box.y];
   const order = panels.map((_, i) => i).sort((a, b) => { const x = rank(a), y = rank(b); return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; });
-  if (type === 'snap') {
-    // sisi depan = dinding ketiga dari kiri; produk biasanya didesain di sisi ini
-    const walls = panels.map((_, i) => i).filter(i => rank(i)[0] >= 3).sort((a, b) => panels[a].box.x - panels[b].box.x);
-    if (walls[2] !== undefined) order.unshift(walls[2]);
+  if (LOCK_BASE.includes(type) || type === 'hang') {
+    // sisi depan = dinding ketiga dari kiri; produk biasanya didesain di sisi ini. Model gantungan: dinding pertama.
+    const many = panels.map((_, i) => i).filter(i => rank(i)[0] >= 3), foot = i => panels[i].box.y + panels[i].box.h;
+    const low = Math.max(...many.map(foot));
+    const walls = many.filter(i => foot(i) > low - 1).sort((a, b) => panels[a].box.x - panels[b].box.x);
+    const front = walls[type === 'hang' ? 0 : 2];
+    if (front !== undefined) order.unshift(front);
   }
+  const triangle = p => p.keys.length === 3;
   const roots = [];
   for (const r of order) {
     if (done.has(r)) continue;
     done.add(r); roots.push(r);
-    Object.assign(panels[r], { parent: null, stage: 0, angle: 0, order: 0 });
+    const base = BASE_ROOT.includes(type) || (type === 'drawer' && rank(r)[0] >= 4);
+    Object.assign(panels[r], { parent: null, stage: 0, angle: 0, order: 0, base });
     const queue = [r];
     while (queue.length) {
       const i = queue.shift();
       for (const link of panels[i].links) {
         if (done.has(link.to)) continue;
-        done.add(link.to); queue.push(link.to);
         const c = panels[link.to], par = panels[i];
         const vertical = Math.abs(link.a[0] - link.b[0]) < Math.abs(link.a[1] - link.b[1]);
+        // gable: segitiga kecil ikut lipatan samping, bukan ikut atap
+        if (type === 'gable' && Math.abs(link.a[0] - link.b[0]) < 0.01 && (triangle(c) || triangle(par))) continue;
+        done.add(link.to); queue.push(link.to);
         let stage = 0, angle = Math.PI / 2;
-        if (BASE_ROOT.includes(type)) {
+        if (base) {
           if (par.parent === null) stage = vertical ? 2 : 0;
-          else if (vertical && par.hinge.vertical) { stage = 3; angle = type === 'mailer' && par.parent === r ? Math.PI : angle; }
+          else if (vertical && par.hinge.vertical) { stage = 3; angle = type !== 'tray' && type !== 'drawer' && par.parent === r ? Math.PI : angle; }
           else if (vertical) stage = par.stage === 4 ? 3 : 1;
           else if (par.stage === 4) stage = 3;
           else stage = 4;
         } else if (!vertical) {
           stage = par.parent === null || par.hinge.vertical ? 2 : 1;
         }
-        Object.assign(c, { parent: i, stage, angle, hinge: { a: link.a, b: link.b, vertical } });
+        Object.assign(c, { parent: i, stage, angle, hinge: { a: link.a, b: link.b, vertical }, base });
       }
     }
   }
-  if (!BASE_ROOT.includes(type)) {
-    orderFlaps(panels, type);
-    // lidah = tekukan di ujung tutup, harus masuk ke dalam dinding
-    // lidah lem: sempit, menempel di balik dinding seberang
-    for (const p of panels) p.glue = p.parent !== null && p.hinge.vertical && p.box.w <= 40 && !panels.some(c => c.parent === panels.indexOf(p));
-    for (const p of panels) p.tongue = p.parent !== null && !p.hinge.vertical && panels[p.parent].parent !== null && !panels[p.parent].hinge.vertical;
+  const boxed = panels.filter(p => !p.base);
+  if (type === 'gable') foldGable(panels, t);
+  if (boxed.length) orderFlaps(panels, type);
+  // lidah = tekukan di ujung tutup, harus masuk ke dalam dinding
+  // lidah lem: sempit, menempel di balik dinding seberang
+  for (const p of boxed) if (!p.roof) {
+    p.glue = p.parent !== null && p.hinge.vertical && p.box.w <= 40 && !panels.some(c => c.parent === panels.indexOf(p));
+    p.tongue = p.parent !== null && !p.hinge.vertical && panels[p.parent].parent !== null && !panels[p.parent].hinge.vertical;
   }
-  if (BASE_ROOT.includes(type)) layerFlaps(panels);
+  if (boxed.length < panels.length) layerFlaps(panels);
   // berapa lembar bahan yang ada di luar panel ini setelah dirakit
   const below = p => { const q = panels[p.parent].box; return p.box.y + p.box.h / 2 > q.y + q.h / 2; };
-  const flaps = panels.filter(p => p.parent !== null && !p.hinge.vertical && !p.tongue);
+  const flaps = boxed.filter(p => p.parent !== null && !p.hinge.vertical && !p.tongue && !p.roof);
   for (const p of panels) {
-    if (BASE_ROOT.includes(type)) p.layer = p.flip ? -p.depth : p.depth;
+    if (p.base) p.layer = p.flip ? -p.depth : p.depth;
+    else if (p.roof) continue;
     else if (p.glue || p.tongue) p.layer = 1;
     else p.layer = flaps.includes(p) ? Math.max(...flaps.filter(q => below(q) === below(p)).map(q => q.stage)) - p.stage : 0;
   }
+  if (type === 'hang') {
+    // lapis kedua gantungan: dilipat balik ke punggung sisi belakang
+    const back = boxed.filter(p => p.parent !== null && p.hinge.vertical).reduce((a, p) => (p.area > a.area ? p : a));
+    const fold = boxed.find(p => p.parent === panels.indexOf(back) && p.box.y < back.box.y);
+    if (fold) Object.assign(fold, { angle: Math.PI, flip: true, layer: -2 });
+  }
   return roots;
+}
+
+/** Atap gable: sudutnya dihitung supaya kedua atap bertemu dan segitiga samping terlipat rata di baliknya. */
+function foldGable(panels, t) {
+  const front = panels.find(p => p.parent === null), foot = front.box.y + front.box.h;
+  const wall = p => p.parent === null || (p.hinge.vertical && Math.abs(p.box.y + p.box.h - foot) < 1);
+  const middle = panels.find(p => p.keys.length === 3 && wall(panels[p.parent]));
+  if (!middle) return;
+  const R = middle.box.h, h = middle.box.w / 2;
+  for (const p of panels) {
+    if (p.parent === null || wall(p) || p.box.y + p.box.h > front.box.y + 1) continue;
+    const par = panels[p.parent], tri = p.keys.length === 3;
+    const [angle, layer] = tri && wall(par) ? [Math.asin(h / R), 0]
+      : tri ? [-Math.acos(-(h * h) / (R * R)), -3]
+        : wall(par) ? [Math.asin((h - t) / R), 0]
+          : p.hinge.vertical ? [Math.PI, -2] // lidah lem atap
+            : [-Math.asin((h - t) / R), 0]; // bagian yang dipegang, tegak lurus
+    Object.assign(p, { roof: true, stage: 4, angle, layer });
+  }
 }
 
 // Urutan lapisan dari luar (0) ke dalam, supaya lidah yang bertumpuk tidak terlihat belang.
 function layerFlaps(panels) {
   for (const p of panels) {
+    if (!p.base) continue;
     const par = panels[p.parent];
     p.depth = 0;
     p.flip = p.angle === Math.PI; // dinding dalam: sisi cetaknya menghadap ke dalam
@@ -150,7 +195,7 @@ function layerFlaps(panels) {
 
 // Tutup kecil harus melipat lebih dulu dari tutup besar, supaya tidak saling tembus.
 function orderFlaps(panels, type) {
-  const flaps = panels.map((p, i) => ({ p, i })).filter(({ p }) => p.parent !== null && !p.hinge.vertical && p.stage === 2);
+  const flaps = panels.map((p, i) => ({ p, i })).filter(({ p }) => !p.base && !p.roof && p.parent !== null && !p.hinge.vertical && p.stage === 2);
   if (!flaps.length) return;
   const hasTongue = i => panels.some(p => p.parent === i);
   const widest = Math.max(...flaps.map(f => f.p.box.w));
@@ -162,7 +207,16 @@ function orderFlaps(panels, type) {
     const minor = tucked ? !hasTongue(i) : uneven ? p.box.w < widest - 8 : walls.indexOf(p.parent) % 2 === 1;
     if (minor) p.stage = 1;
   }
-  if (type === 'snap') {
+  if (type === 'fol') {
+    // tutup tumpuk: dua flap sempit dulu (berurutan bila saling menimpa), lalu dua flap lebar bertumpuk
+    for (const top of [true, false]) {
+      const side = flaps.filter(({ p }) => (p.box.y < panels[p.parent].box.y) === top).sort((a, b) => a.p.box.w - b.p.box.w || walls.indexOf(b.p.parent) % 2 - walls.indexOf(a.p.parent) % 2);
+      const clash = side.length === 4 && side[0].p.box.h + side[1].p.box.h > side[3].p.box.w;
+      side.forEach(({ p }, i) => { p.stage = [1, clash ? 2 : 1, clash ? 3 : 2, clash ? 4 : 3][i]; });
+    }
+  }
+  if (type === 'carry') for (const { p, i } of flaps) if (hasTongue(i) && panels[p.parent].parent !== null) p.stage = 3; // tutup luar terakhir
+  if (LOCK_BASE.includes(type)) {
     // dasar: sisi depan bertakik dulu, lalu samping, terakhir lidah sisi belakang
     const front = panels.find(p => p.parent === null), y = front.box.y + front.box.h / 2;
     for (const { p } of flaps) if (p.box.y > y) p.stage = panels[p.parent] === front ? 1 : p.parent === walls[0] ? 3 : 2;
@@ -201,6 +255,8 @@ export function foldMatrices(panels, progress) {
 // +1 bila pusat anak berada di kanan sumbu (setelah sumbu Y dibalik)
 function sign(child) {
   const { a, b } = child.hinge, c = child.box;
-  const cross = (b[0] - a[0]) * -(c.y + c.h / 2 - a[1]) - -(b[1] - a[1]) * (c.x + c.w / 2 - a[0]);
+  // pusat kotak segitiga siku jatuh tepat di sisi miringnya, jadi pakai titik beratnya
+  const [x, y] = child.pts.length === 3 ? [0, 1].map(k => child.pts.reduce((n, p) => n + p[k], 0) / 3) : [c.x + c.w / 2, c.y + c.h / 2];
+  const cross = (b[0] - a[0]) * -(y - a[1]) - -(b[1] - a[1]) * (x - a[0]);
   return cross < 0 ? 1 : -1;
 }

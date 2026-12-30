@@ -28,7 +28,7 @@ const flute = [['e', 'E-flute (1,5 mm)', 1.5], ['b', 'B-flute (3 mm)', 3], ['c',
 const thin = [['ivory', 'Ivory 310 gsm (0,4 mm)', 0.4], ['duplex', 'Duplex 400 gsm (0,5 mm)', 0.5], ['e', 'E-flute (1,5 mm)', 1.5]];
 const CASE = [['multiplex', 'Multiplex 9 mm', 9], ['multiplex', 'Multiplex 12 mm', 12], ['multiplex', 'Multiplex 15 mm', 15], ['akrilik', 'Akrilik 5 mm', 5]];
 /** Pilihan bahan [id, label, tebal] untuk satu jenis desain. */
-export const presets = (mode, type) => mode === 'case' ? CASE : ['rsc', 'hsc', 'mailer'].includes(type) ? flute : thin;
+export const presets = (mode, type) => mode === 'case' ? CASE : ['rsc', 'hsc', 'fol', 'mailer', 'lock', 'carry'].includes(type) ? flute : thin;
 
 /** Tebak bahan dari tebalnya, untuk proyek lama yang belum menyimpan nama bahan. */
 export function guess(mode, { type, t }) {

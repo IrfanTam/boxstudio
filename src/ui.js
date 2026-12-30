@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import Module from 'manifold-3d';
 import logo from './vrn.png';
-import { findPanels, foldTree, foldMatrices } from './fold.js';
+import { findPanels, foldTree, foldMatrices, holesIn, isLying } from './fold.js';
 import { emptyDesign, cleanDesign, artwork, image, BLEED, KRAFT } from './design.js';
 import { createGizmo } from './gizmo.js';
 import { createEditor } from './editor.js';
@@ -10,7 +10,8 @@ import { createHistory } from './history.js';
 import * as projects from './projects.js';
 import { cleanItems, problems, arrange, foamDrawing, foamEditor } from './foam.js';
 import wasmBinary from '../node_modules/manifold-3d/manifold.wasm';
-import { r, snap, outerSize, panelSize, rsc, tuck, hsc, sleeve, tray, mailer, lidHeight, hardCase, layoutDrawing } from './geometry.js';
+import { r, snap, outerSize, panelSize, rsc, fol, tuck, hang, hsc, sleeve, tray, mailer, lock, lidHeight, hardCase, layoutDrawing } from './geometry.js';
+import { carry, gable, drawer } from './models.js';
 import { toSVG, toDXF, toPDF, toCSV, toSTL } from './export.js';
 import { enclosure, FACES } from './enclosure.js';
 import { cost, rupiah, tiledPDF, tileCount, sheetPDF, printPDF, dimensionPDF } from './features.js';
@@ -24,12 +25,18 @@ import { sheetMaterials, sheetEdges, panelMesh, plastic, sample } from './looks.
 
 const $ = s => document.querySelector(s);
 const MODELS = {
-  rsc: { name: 'Kardus kirim (RSC 0201)', short: 'RSC', draw: rsc, size: { L: 300, W: 200, H: 150, t: 3 } },
-  hsc: { name: 'Kardus tanpa tutup atas (0200)', short: 'Tanpa tutup', draw: hsc, size: { L: 300, W: 200, H: 150, t: 3 } },
+  rsc: { name: 'Kardus kirim (RSC 0201)', short: 'RSC', draw: rsc, grip: true, size: { L: 300, W: 200, H: 150, t: 3 } },
+  fol: { name: 'Kardus tutup tumpuk penuh (0203)', short: 'Tutup tumpuk', draw: fol, grip: true, size: { L: 300, W: 200, H: 150, t: 3 } },
+  hsc: { name: 'Kardus tanpa tutup atas (0200)', short: 'Tanpa tutup', draw: hsc, grip: true, size: { L: 300, W: 200, H: 150, t: 3 } },
+  carry: { name: 'Box tentengan atas, dasar mengunci', short: 'Tentengan', draw: carry, size: { L: 280, W: 180, H: 200, t: 3 } },
+  gable: { name: 'Box gable, atap jadi tentengan', short: 'Gable', draw: gable, size: { L: 200, W: 120, H: 110, t: 0.5 } },
   mailer: { name: 'Mailer kunci, tanpa lakban', short: 'Mailer', draw: mailer, size: { L: 250, W: 180, H: 50, t: 1.5 } },
+  lock: { name: 'Dinding ganda, telinga pengunci', short: 'Kunci telinga', draw: lock, size: { L: 170, W: 110, H: 75, t: 1.5 } },
   snap: { name: 'Box dasar mengunci, tutup selip', short: 'Dasar kunci', draw: snap, size: { L: 120, W: 80, H: 160, t: 1.5 } },
   tuck: { name: 'Box produk (tuck end)', short: 'Tuck end', draw: tuck, size: { L: 60, W: 40, H: 120, t: 0.4 } },
+  hang: { name: 'Box produk dengan gantungan rak', short: 'Gantungan', draw: hang, size: { L: 70, W: 30, H: 110, t: 0.4 } },
   tray: { name: 'Tutup-alas (box sepatu)', short: 'Tutup-alas', draw: tray, size: { L: 200, W: 120, H: 60, t: 0.5 } },
+  drawer: { name: 'Box laci dan selongsong', short: 'Laci', draw: drawer, size: { L: 150, W: 100, H: 40, t: 0.5 } },
   sleeve: { name: 'Sleeve / selongsong', short: 'Sleeve', draw: sleeve, size: { L: 100, W: 150, H: 40, t: 0.4 } },
 };
 const ICONS = { carton: 'box', case: 'case', enc: 'chip' };
@@ -43,7 +50,7 @@ const state = {
     case: { price: 180000, qty: 1, waste: 0, other: 250000 },
     enc: { price: 200000, qty: 1, waste: 10, other: 0 },
   },
-  carton: { type: 'rsc', mat: 'b', L: 300, W: 200, H: 150, t: 3 },
+  carton: { type: 'rsc', mat: 'b', L: 300, W: 200, H: 150, t: 3, grip: false, handle: 'lubang' },
   case: { items: [], mat: 'multiplex', L: 350, W: 250, H: 100, foam: 25, t: 9, lid: 60, kerf: 3, sheetW: 2440, sheetH: 1220 },
   enc: { mat: 'pla', baseColor: 'biru', lidColor: 'oranye', L: 90, W: 60, H: 30, t: 2, gap: 0.3, boss: true, bossH: 5, bossD: 2.5, bossInset: 4,
     holes: [{ face: 'depan', shape: 'kotak', x: 25, y: 9, w: 10, h: 5 }, { face: 'kanan', shape: 'bulat', x: 30, y: 15, w: 8, h: 8 }] },
@@ -94,6 +101,11 @@ function section(title, ...kids) {
   d.append(s, ...kids);
   return d;
 }
+/** Pilihan yang hanya berlaku untuk model tertentu. */
+function modelOptions(p) {
+  if (p.type === 'carry') return [input(p, 'handle', 'Tentengan', [['lubang', 'Lubang tangan'], ['plastik', 'Pegangan plastik']])];
+  return MODELS[p.type].grip ? [input(p, 'grip', 'Lubang tangan di samping', 'check')] : [];
+}
 const closed = new Set();
 const thumbs = {};
 function modelPicker(p) {
@@ -121,7 +133,7 @@ function buildForm() {
   name.className = company.className = 'wide';
   parts.push(section('Proyek', name, company));
   const fields = FIELDS[state.mode].map(([k, l, kind]) => input(p, k, l, kind));
-  if (state.mode === 'carton') parts.push(section('Model dan ukuran', ...modelPicker(p), presetSelect(p), ...fields));
+  if (state.mode === 'carton') parts.push(section('Model dan ukuran', ...modelPicker(p), presetSelect(p), ...fields, ...modelOptions(p)));
   else if (state.mode === 'case') parts.push(section('Ukuran', presetSelect(p), ...fields));
   else parts.push(section('Bahan dan warna', plasticSelect(p), ...[['baseColor', 'Warna alas'], ['lidColor', 'Warna tutup']].map(([k, l]) => input(p, k, l, colorsFor(p.mat).map(c => [c, COLORS[c][0]])))), section('Ukuran', ...fields));
   if (state.mode === 'case' && p.items.length) parts.push(section('Alat di dalam busa', ...p.items.map((item, i) => {
@@ -242,21 +254,24 @@ function foldedModel() {
   const edge = new THREE.LineBasicMaterial({ color: 0x3f3a33 });
   const matrices = foldMatrices(panels, p);
   const rootOf = i => (panels[i].parent === null ? i : rootOf(panels[i].parent));
-  const lying = state.carton.type === 'mailer' || state.carton.type === 'tray';
   const all = new THREE.Group();
   roots.forEach(root => {
-    const g = new THREE.Group();
+    const g = new THREE.Group(), lying = isLying(panels, root);
     panels.forEach((panel, i) => {
       if (rootOf(i) !== root) return;
       const pts = panel.pts.map(([x, y]) => new THREE.Vector2(x, -y));
-      const geo = new THREE.ShapeGeometry(new THREE.Shape(pts));
+      const face = new THREE.Shape(pts), holes = holesIn(d, panel).map(l => (l.length > 3 && l[0][0] === l.at(-1)[0] && l[0][1] === l.at(-1)[1] ? l.slice(0, -1) : l));
+      face.holes = holes.map(l => new THREE.Path(l.map(([x, y]) => new THREE.Vector2(x, -y))));
+      const geo = new THREE.ShapeGeometry(face);
       const pos = geo.attributes.position, uv = geo.attributes.uv;
       for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / d.width, 1 + pos.getY(k) / d.height);
       geo.computeVertexNormals();
       const part = new THREE.Group();
       part.add(new THREE.Mesh(geo, outside), new THREE.Mesh(geo.clone().translate(0, 0, -t), sheet.back),
-        ...sheetEdges(panel, t).map(([kind, g]) => new THREE.Mesh(g, sheet[kind])),
-        new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map(q => new THREE.Vector3(q.x, q.y, 0))), edge));
+        ...[panel, ...holes.map(l => ({ pts: l, links: [] }))].flatMap(q => [
+          ...sheetEdges(q, t).map(([kind, g]) => new THREE.Mesh(g, sheet[kind])),
+          new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(q.pts.map(([x, y]) => new THREE.Vector3(x, -y, 0))), edge)]));
+      if (state.carton.type === 'carry' && state.carton.handle === 'plastik' && holes.length === 3) part.add(strap(holes, t, p));
       // lembaran yang bertumpuk disusun sesuai tebal bahan
       part.matrixAutoUpdate = false;
       const shift = -panel.layer * Math.max(t, size / 2000);
@@ -274,6 +289,12 @@ function foldedModel() {
     if (lying) turn.rotation.set(p * Math.PI / 2, p * Math.PI, 0, 'YXZ');
     all.add(turn);
   });
+  if (state.carton.type === 'drawer' && all.children.length === 2) {
+    // selongsong rebah di atas laci, laci ditarik keluar setengah
+    const [tray, shell] = [...all.children].sort((m, n) => m.position.x - n.position.x), q = state.carton;
+    shell.rotation.set(-p * Math.PI / 2, 0, 0);
+    shell.position.lerp(new THREE.Vector3(tray.position.x, tray.position.y + q.H + 2 * q.t + 0.5, tray.position.z - q.W * 0.55), p);
+  }
   // tutup box tutup-alas diangkat di atas alasnya
   if (state.carton.type === 'tray' && all.children.length === 2) {
     const [x, y] = all.children.map(o => o).sort((m, n) => m.position.x - n.position.x);
@@ -282,6 +303,14 @@ function foldedModel() {
     y.rotation.set(-p * Math.PI / 2, 0, 0);
   }
   return all;
+}
+/** Pegangan plastik: kakinya masuk ke dua celah kecil, batangnya melengkung keluar dari jendela tutup luar. */
+function strap(holes, t, p) {
+  const box = holes.map(l => new THREE.Box2().setFromPoints(l.map(([x, y]) => new THREE.Vector2(x, -y)))).sort((a, b) => (a.max.x - a.min.x) - (b.max.x - b.min.x));
+  const ends = box.slice(0, 2).map(b => b.getCenter(new THREE.Vector2())).sort((a, b) => a.x - b.x), len = ends[1].x - ends[0].x, rise = t + 4 + 14 * p;
+  const curve = new THREE.CatmullRomCurve3([[0, -t - 2], [0.02, t + 1], [0.2, rise], [0.8, rise], [0.98, t + 1], [1, -t - 2]].map(([k, z]) => new THREE.Vector3(ends[0].x + k * len, ends[0].y, z)));
+  const strip = new THREE.Shape([[-1.2, -8], [1.2, -8], [1.2, 8], [-1.2, 8]].map(q => new THREE.Vector2(...q)));
+  return new THREE.Mesh(new THREE.ExtrudeGeometry(strip, { steps: 40, extrudePath: curve, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xf1f1ee, roughness: 0.4 }));
 }
 function showCarton() {
   show(foldedModel());
@@ -556,7 +585,7 @@ function update() {
     if (state.mode === 'carton') {
       const d = MODELS[p.type].draw(p);
       const panels = findPanels(d);
-      flat = { d, panels, roots: foldTree(panels, p.type) };
+      flat = { d, panels, roots: foldTree(panels, p.type, p.t) };
       showCarton();
       $('#design').hidden = false;
       editor.set(state.design, panels, d, p.type, MATERIALS.carton[p.mat].out);
@@ -687,6 +716,9 @@ function loadProject(data) {
       const v = data[k]?.[key];
       if (v !== undefined && typeof v === typeof state[k][key]) state[k][key] = v;
     }
+    // pilihan model tidak terbawa dari proyek sebelumnya
+    state.carton.grip = data.carton?.grip === true;
+    state.carton.handle = data.carton?.handle === 'plastik' ? 'plastik' : 'lubang';
     // proyek lama belum menyimpan nama bahan
     for (const k of ['carton', 'case', 'enc']) state[k].mat = known(k, state[k], data[k]?.mat);
     state.enc.baseColor = knownColor(state.enc.mat, data.enc?.baseColor, 'biru');
