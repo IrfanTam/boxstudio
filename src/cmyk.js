@@ -1,15 +1,11 @@
 // PDF desain dalam CMYK: warna sisi, bentuk, dan teks tetap vektor (bisa diedit);
 // gambar menjadi objek terpisah. Halaman 2 berisi garis potong dan lipat.
+import { cmyk, profile, toInk } from './color.js';
 import { bytes, covers } from './winansi.js';
 import { BLEED, center, image, paintItem, shapePoints, lineWidth, lineStart, fontOf } from './design.js';
 
 const MM = 72 / 25.4;
 const n = v => +v.toFixed(3);
-export function cmyk(hex) {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const k = 1 - Math.max(r, g, b);
-  return k >= 1 ? [0, 0, 0, 1] : [(1 - r - k) / (1 - k), (1 - g - k) / (1 - k), (1 - b - k) / (1 - k), k];
-}
 const fillColor = hex => `${cmyk(hex).map(n).join(' ')} k`;
 const strokeColor = hex => `${cmyk(hex).map(n).join(' ')} K`;
 const path = pts => `${pts.map(([x, y], i) => `${n(x)} ${n(y)} ${i ? 'l' : 'm'}`).join(' ')} h`;
@@ -54,14 +50,10 @@ async function pixels(it) {
   } else ctx.drawImage(img, 0, 0, c.width, c.height);
   const src = ctx.getImageData(0, 0, c.width, c.height).data, count = c.width * c.height;
   const color = new Uint8Array(count * 4), alpha = new Uint8Array(count);
+  const pure = text || it.src.startsWith('data:image/svg');
   for (let i = 0; i < count; i++) {
-    const r = src[4 * i] / 255, g = src[4 * i + 1] / 255, b = src[4 * i + 2] / 255, k = 1 - Math.max(r, g, b), d = 1 - k || 1;
-    color[4 * i] = Math.round((1 - r - k) / d * 255);
-    color[4 * i + 1] = Math.round((1 - g - k) / d * 255);
-    color[4 * i + 2] = Math.round((1 - b - k) / d * 255);
-    color[4 * i + 3] = Math.round(k * 255);
-    if (k >= 1) color.fill(0, 4 * i, 4 * i + 3);
     alpha[i] = src[4 * i + 3];
+    if (alpha[i]) toInk(src[4 * i], src[4 * i + 1], src[4 * i + 2], color, 4 * i, pure);
   }
   return { w: c.width, h: c.height, color: await deflate(color), alpha: await deflate(alpha) };
 }
@@ -131,7 +123,9 @@ export async function cmykPDF(d, design, panels, name) {
     const content = add([`<< /Length ${body.length} >>\nstream\n`, body, '\nendstream']);
     return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(W * MM)} ${n(H * MM)}] /Resources << /Font << ${fonts} >> /XObject << ${xobj} >> /ExtGState << ${states} >> >> /Contents ${content} 0 R >>`);
   });
-  objs[0] = '<< /Type /Catalog /Pages 2 0 R >>';
+  // profil warna ikut di dalam file, supaya percetakan tahu warna ini dibuat untuk standar apa
+  const icc = profile(), out39 = add([`<< /N 4 /Filter /FlateDecode /Length ${icc.length} >>\nstream\n`, icc, '\nendstream']);
+  objs[0] = `<< /Type /Catalog /Pages 2 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (FOGRA39) /RegistryName (http://www.color.org) /Info (Coated FOGRA39) /DestOutputProfile ${out39} 0 R >>] >>`;
   objs[1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
   const chunks = [];
   let len = 0;

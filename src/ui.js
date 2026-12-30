@@ -913,7 +913,7 @@ function update() {
       exports = [
         ['Dimensi untuk vendor dan arsip', dimensionExports(d, dimsFor, MODELS[p.type].name, spec.slice(1), name)],
         ['Percetakan', [['Cek', 'Cek sebelum cetak', 'Periksa teks dan gambar', () => check(d, panels)],
-          ['PDF', 'Desain CMYK (vektor)', 'Pilihan utama untuk percetakan', () => check(d, panels, async () => { try { download(`${name}_cmyk.pdf`, await cmykPDF(d, state.design, panels, name)); } catch (e) { toast(e.message); } })],
+          ['PDF', 'Desain CMYK (vektor)', 'Untuk percetakan, standar warna FOGRA39', () => check(d, panels, async () => { try { download(`${name}_cmyk.pdf`, await cmykPDF(d, state.design, panels, name)); } catch (e) { toast(e.message); } })],
           ['PDF', 'Desain RGB', 'Untuk dilihat atau printer kantor', () => check(d, panels, () => guard(() => download(`${name}_cetak.pdf`, designPDF(d, panels, name))))]]],
         ['Pemotongan', cutExports(d, name)],
         ...(sheet.exports.length + goods.exports.length ? [['Produksi dan kirim', [...sheet.exports, ...goods.exports]]] : []),

@@ -20,8 +20,8 @@ Satu proyek berisi satu jenis desain, dipilih di awal. Pengaturan dan ekspornya 
 - **Bahan terlihat di 3D:** gelombang E, B, C, dan BC flute, ivory dan duplex, serat multiplex, akrilik bening, serta filamen PLA, PETG, dan ABS dengan pilihan warna.
 - **Garis dimensi otomatis:** ukuran tiap panel, flap, takik, dan slot tampil di layar, di PDF A3 berskala, dan di DXF pada layer terpisah.
 - **Pintasan papan ketik:** pilih, geser, gambar kotak, lingkaran, garis, dan teks langsung dari keyboard. Tekan `?` untuk melihat daftarnya.
-- **Cek sebelum cetak:** peringatan untuk teks atau gambar yang terlalu dekat garis potong/lipat, resolusi rendah, dan teks terlalu kecil.
-- **Ekspor:** PDF CMYK vektor, PDF (1:1, A4 bersambung, gambar kerja), DXF, SVG, CSV (RAB), STL.
+- **Cek sebelum cetak:** peringatan untuk teks atau gambar yang terlalu dekat garis potong/lipat, resolusi rendah, teks terlalu kecil, dan warna yang terlalu cerah untuk tinta.
+- **Ekspor:** PDF CMYK vektor dengan standar warna FOGRA39, PDF (1:1, A4 bersambung, gambar kerja), DXF, SVG, CSV (RAB), STL.
 
 | Koper | Casing elektronik |
 | --- | --- |

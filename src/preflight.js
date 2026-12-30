@@ -1,5 +1,6 @@
 // Cek sebelum cetak: teks/gambar dekat garis potong atau lipat, gambar pecah, teks terlalu kecil.
 import { center, image } from './design.js';
+import { shifted } from './color.js';
 import { inside } from './fold.js';
 import { SAFE } from './extras.js';
 
@@ -41,5 +42,11 @@ export function preflight(design, panels, d) {
     }
     if (it.type === 'text' && it.size < 2) out.push(`${name} terlalu kecil untuk terbaca (tinggi ${it.size} mm).`);
   });
+  const used = [design.bg, ...Object.values(design.faces ?? {})];
+  for (const it of design.items) if (!it.hidden && it.type !== 'image') { if (!it.noFill) used.push(it.fill); if (it.strokeW > 0) used.push(it.stroke); }
+  for (const hex of new Set(used)) {
+    const ink = hex && shifted(hex);
+    if (ink) out.push(`Warna ${hex} terlalu cerah untuk tinta cetak, hasilnya kira-kira ${ink}.`);
+  }
   return out;
 }
