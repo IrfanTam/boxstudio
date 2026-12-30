@@ -2,12 +2,14 @@ import { r } from './geometry.js';
 import { shape, extent } from './dims.js';
 
 /** Estimasi biaya. unit = pemakaian bahan per 1 produk (m², lembar, atau kg). */
-export function cost({ unit, unitLabel, price, qty, waste, other }) {
+export function cost({ unit, unitLabel, price, qty, waste, other, parts = [] }) {
   const need = unit * qty * (1 + waste / 100);
   // lembaran utuh dibeli, tidak bisa pecahan
   const buy = unitLabel === 'lembar' ? Math.ceil(need - 1e-9) : need;
-  const material = buy * price, extra = other * qty, total = material + extra;
-  return { need: buy, unitLabel, material, extra, total, perPcs: total / qty };
+  // parts: bahan tambahan (isi dus), dengan sisa bahan yang sama
+  const more = parts.map(p => { const n = p.unit * qty * (1 + waste / 100); return { ...p, need: n, material: n * p.price }; });
+  const material = buy * price, extra = other * qty, total = material + extra + more.reduce((a, p) => a + p.material, 0);
+  return { need: buy, unitLabel, material, more, extra, total, perPcs: total / qty };
 }
 export const rupiah = n => 'Rp' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
@@ -164,6 +166,7 @@ export function dimensionPDF({ d, dimsFor, title, project, company, date, rows, 
   const mv = l => l.map(([x, y]) => [place.x + x / n, place.y + y / n]);
   d.crease.forEach(l => g.line(mv(l), 'crease'));
   d.cut.forEach(l => g.line(mv(l), 'cut'));
+  for (const l of d.frame ?? []) g.line(mv(l));
   for (const q of dims) g.dim(q, size, place);
   for (const q of texts?.(size) ?? []) g.label(place.x + q.x / n, place.y + q.y / n, q.text, size / n * MM * 1.35);
   // kepala gambar

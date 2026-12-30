@@ -23,6 +23,7 @@ export function toDXF(d, dims = [], size = 5, texts = []) {
   };
   add(d.cut, 'CUT', 1);
   add(d.crease, 'CREASE', 5);
+  add(d.frame ?? [], 'LEMBAR', 8);
   const pt = (code, [x, y]) => [code, f(x), code + 10, f(d.height - y)];
   for (const q of dims) {
     const s = shape(q, size);

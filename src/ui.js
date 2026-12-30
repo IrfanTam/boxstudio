@@ -17,12 +17,14 @@ import { enclosure, FACES } from './enclosure.js';
 import { cost, rupiah, tiledPDF, tileCount, sheetPDF, printPDF, dimensionPDF } from './features.js';
 import { cmykPDF } from './cmyk.js';
 import { preflight } from './preflight.js';
-import { dimensions, rectDimensions, dimSize, mm } from './dims.js';
+import { chain, dimensions, rectDimensions, dimSize, mm } from './dims.js';
 import { icon, fillIcons, toast } from './icons.js';
 import { split, KINDS } from './split.js';
 import { MATERIALS, COLORS, colorsFor, presets, guess, known, knownColor, materialName } from './materials.js';
 import { sheetMaterials, sheetEdges, panelMesh, plastic, sample, foamBlock } from './looks.js';
 import * as inner from './inner.js';
+import { SHEETS, layoutSheet, sheetDrawing, sheetSize } from './sheet.js';
+import * as ship from './logistics.js';
 
 const $ = s => document.querySelector(s);
 const MODELS = {
@@ -46,9 +48,10 @@ const state = {
   mode: 'carton',
   design: { bg: KRAFT, faces: {}, items: [] },
   inner: inner.emptyInner(),
+  plan: ship.emptyPlan(),
   project: { name: 'Box 1', company: 'PT Visi Rekayasa Nusantara' },
   rab: {
-    carton: { price: 8000, qty: 100, waste: 10, other: 0 },
+    carton: { price: 8000, sheet: 23000, board: 8000, busa: 2000000, sterofoam: 700000, qty: 100, waste: 10, other: 0 },
     case: { price: 180000, qty: 1, waste: 0, other: 250000 },
     enc: { price: 200000, qty: 1, waste: 10, other: 0 },
   },
@@ -66,7 +69,7 @@ const FIELDS = {
 // ---------- form ----------
 function input(obj, key, label, kind) {
   const el = document.createElement('label');
-  const unit = kind ? null : label.match(/ \((mm|%|Rp)\)$/);
+  const unit = kind ? null : label.match(/ \((mm|%|Rp|kg|kN\/m)\)$/);
   el.textContent = unit ? label.slice(0, unit.index) : label;
   let c;
   if (Array.isArray(kind)) {
@@ -129,11 +132,29 @@ function innerFields(p) {
   if (inner.isFoam(q)) out.push(input(q, 'pad', 'Lembar penutup atas (mm)'));
   if (inner.isFoam(q) || q.fill === 'dudukan') out.push(...toolFields(q.items, q.fill !== 'dudukan'));
   out.push(chooser(q, 'kit', 'Box kecil (kabel, aksesori)', 'check', () => { inner.fitInner(q, p); boxView = q.kit ? 'kit' : boxView === 'kit' ? 'pola' : boxView; }));
-  if (q.kit) out.push(input(q, 'kitType', 'Model box kecil', Object.entries(inner.KITS)), input(q, 'kitL', 'Panjang luar (mm)'), input(q, 'kitW', 'Lebar luar (mm)'), input(q, 'kitH', 'Tinggi luar (mm)'),
+  if (q.kit) out.push(chooser(q, 'kitPos', 'Letak box kecil', Object.entries(inner.PLACES), () => { q.kitL = q.kitW = q.kitH = q.fillH = 0; inner.fitInner(q, p); }), input(q, 'kitType', 'Model box kecil', Object.entries(inner.KITS)), input(q, 'kitL', 'Panjang luar (mm)'), input(q, 'kitW', 'Lebar luar (mm)'), input(q, 'kitH', 'Tinggi luar (mm)'),
     button('Desain box kecil sebagai proyek sendiri', openKit));
   if (q.kit || q.fill === 'sekat' || q.fill === 'dudukan') out.push(input(q, 't', 'Tebal karton isi (mm)'));
   return out;
 }
+const labels = list => Object.entries(list).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v.name ?? v]);
+/** Susunan pola di lembar karton. */
+function sheetFields() {
+  const q = state.plan, out = [chooser(q, 'sheet', 'Ukuran lembar', labels(SHEETS))];
+  if (q.sheet === 'khusus') out.push(input(q, 'sheetW', 'Searah lebar pola (mm)'), input(q, 'sheetH', 'Searah tinggi pola (mm)'));
+  return [...out, input(q, 'margin', 'Tepi kosong (mm)'), input(q, 'gap', 'Jarak antar pola (mm)'), input(q, 'turn', 'Pola boleh diputar 90°', 'check'),
+    hint('Arah gelombang karton biasanya mengikuti tinggi dus. Kalau pola diputar 90°, dus jadi lebih lemah saat ditumpuk.'), result('sheetinfo')];
+}
+/** Kekuatan tumpuk, palet, dan kontainer. */
+function shipFields() {
+  const q = state.plan, out = [input(q, 'weight', 'Berat dus berisi (kg)'), input(q, 'days', 'Lama ditumpuk', labels(ship.DAYS)), input(q, 'humid', 'Kelembapan gudang', labels(ship.HUMID)), input(q, 'pattern', 'Susunan lapis', labels(ship.PATTERN)),
+    input(q, 'ect', 'ECT karton, 0 = otomatis (kN/m)'), input(q, 'safety', 'Faktor aman'), chooser(q, 'pallet', 'Palet', labels(ship.PALLETS))];
+  if (q.pallet === 'khusus') out.push(input(q, 'palL', 'Panjang palet (mm)'), input(q, 'palW', 'Lebar palet (mm)'));
+  return [...out, input(q, 'maxH', 'Tinggi maksimal dengan palet (mm)'), input(q, 'maxKg', 'Muatan maksimal palet (kg)'), input(q, 'box', 'Kontainer', labels(ship.CONTAINERS)), input(q, 'onPallet', 'Kontainer diisi pakai palet', 'check'),
+    input(q, 'slack', 'Kelonggaran antar dus (mm)'), result('shipinfo')];
+}
+const hint = textContent => Object.assign(document.createElement('p'), { className: 'hint', textContent });
+const result = id => Object.assign(document.createElement('div'), { id });
 function openKit() {
   const s = inner.kitInner(inner.cleanInner(state.inner)), data = JSON.parse(defaults), type = state.inner.kitType === 'buka' ? 'tray' : 'tuck';
   if (!(Math.min(s.L, s.W, s.H) > 0)) return toast('Ukuran box kecil belum benar');
@@ -149,7 +170,7 @@ function modelOptions(p) {
   if (p.type === 'carry') return [input(p, 'handle', 'Tentengan', [['lubang', 'Lubang tangan'], ['plastik', 'Pegangan plastik']])];
   return MODELS[p.type].grip ? [input(p, 'grip', 'Lubang tangan di samping', 'check')] : [];
 }
-const closed = new Set();
+const closed = new Set(['Lembar karton', 'Kirim dan tumpuk']);
 const thumbs = {};
 function modelPicker(p) {
   const grid = document.createElement('div'), name = document.createElement('p');
@@ -194,7 +215,15 @@ function buildForm() {
   const info = document.createElement('div'), rab = document.createElement('div');
   info.id = 'info'; rab.id = 'rab';
   const unit = { carton: 'per m²', case: 'per lembar', enc: 'per kg filamen' }[state.mode];
-  parts.push(section('Hasil ukuran', info), section('Estimasi biaya (RAB)', input(q, 'price', `Harga ${unit} (Rp)`), input(q, 'qty', 'Jumlah produksi'),
+  const carton = state.mode === 'carton', prices = [];
+  if (carton) {
+    const s = state.inner, inside = !inner.NO_INNER.includes(p.type);
+    prices.push(chooser(state.plan, 'bySheet', 'Hitung per lembar utuh', 'check'), state.plan.bySheet ? input(q, 'sheet', 'Harga per lembar (Rp)') : input(q, 'price', 'Harga dus per m² (Rp)'));
+    if (inside && (s.kit || s.fill === 'sekat' || s.fill === 'dudukan')) prices.push(input(q, 'board', 'Harga karton isi per m² (Rp)'));
+    if (inside && inner.isFoam(s)) prices.push(input(q, s.fill, `Harga ${inner.FILLS[s.fill].toLowerCase()} per m³ (Rp)`));
+  } else prices.push(input(q, 'price', `Harga ${unit} (Rp)`));
+  if (carton) parts.push(section('Lembar karton', ...sheetFields()), section('Kirim dan tumpuk', ...shipFields()));
+  parts.push(section('Hasil ukuran', info), section('Estimasi biaya (RAB)', ...prices, input(q, 'qty', 'Jumlah produksi'),
     input(q, 'waste', 'Sisa / waste (%)'), input(q, 'other', 'Biaya lain per pcs (Rp)'), rab));
   $('#form').replaceChildren(...parts);
   syncPreset();
@@ -355,32 +384,35 @@ const hasInner = () => state.mode === 'carton' && !inner.NO_INNER.includes(state
 const innerData = () => ({ ...inner.cleanInner(state.inner), items: state.inner.items });
 /** Isi dus dalam 3D. Dasar di y = 0, tengah ruang dalam di x = z = 0. */
 function innerModel() {
-  const p = state.carton, q = innerData(), g = new THREE.Group(), area = inner.fillArea(q, p), left = -p.L / 2, t = q.t, board = 0xc49a62;
+  const p = state.carton, q = innerData(), g = new THREE.Group(), area = inner.fillArea(q, p), left = area.x - p.L / 2, back = area.y - p.W / 2, midZ = back + area.W / 2, t = q.t, board = 0xc49a62;
   const put = (sx, sy, sz, x, y, z) => { if (sx > 0 && sy > 0 && sz > 0) g.add(block(sx, sy, sz, x, y, z, board)); };
   if (q.kit) {
-    const [L, W, H] = [q.kitL, q.kitW, q.kitH], x = p.L / 2 - 1 - L / 2, white = 0xe9dcc3;
+    const [L, W, H] = [q.kitL, q.kitW, q.kitH], spot = inner.kitSpot(q, p), white = 0xe9dcc3, x = 0, host = new THREE.Group();
+    // di atas busa berpenutup, penutupnya digambar terangkat; box kecil ikut naik
+    host.position.set(spot.x, spot.y + (q.kitPos === 'atas' && inner.isFoam(q) && q.pad > 0 ? p.H * 0.35 : 0), spot.z);
+    g.add(host);
     if (q.kitType === 'tutup') {
-      g.add(block(L, H, W, x, H / 2, 0, white));
+      host.add(block(L, H, W, x, H / 2, 0, white));
       const seam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([[-1, -1], [-1, 0.96], [1, 0.96], [1, -1]].map(([i, j]) => new THREE.Vector3(x + i * (L / 2 - 1), H + 0.3, j * (W / 2 - 1)))), new THREE.LineBasicMaterial({ color: 0x7a5a30 }));
-      g.add(seam);
-    } else g.add(block(L, t, W, x, t / 2, 0, white), ...[1, -1].flatMap(s => [block(L, H, t, x, H / 2, s * (W - t) / 2, white), block(t, H, W - 2 * t, x + s * (L - t) / 2, H / 2, 0, white)]));
+      host.add(seam);
+    } else host.add(block(L, t, W, x, t / 2, 0, white), ...[1, -1].flatMap(s => [block(L, H, t, x, H / 2, s * (W - t) / 2, white), block(t, H, W - 2 * t, x + s * (L - t) / 2, H / 2, 0, white)]));
   }
   if (inner.isFoam(q) && q.fillH > 0 && area.L > 0) {
     const body = foamBlock(q.fill, { L: area.L, W: area.W, H: q.fillH, items: q.items });
-    body.position.x = left + area.L / 2;
+    body.position.set(left + area.L / 2, 0, midZ);
     g.add(body);
-    if (q.pad > 0) { const lid = foamBlock(q.fill, { L: area.L, W: area.W, H: q.pad, items: [] }); lid.position.set(left + area.L / 2, q.fillH + p.H * 0.35, 0); g.add(lid); }
+    if (q.pad > 0) { const lid = foamBlock(q.fill, { L: area.L, W: area.W, H: q.pad, items: [] }); lid.position.set(left + area.L / 2, q.fillH + p.H * 0.35, midZ); g.add(lid); }
   } else if (q.fill === 'sekat') {
     const c = inner.cellSize(q, p), h = q.fillH;
-    for (let i = 1; i < q.cols; i++) put(t, h, area.W - 1, left + 0.5 + i * (c.L + t) - t / 2, h / 2, 0);
-    for (let i = 1; i < q.rows; i++) put(area.L - 1, h, t, left + area.L / 2, h / 2, -p.W / 2 + 0.5 + i * (c.W + t) - t / 2);
+    for (let i = 1; i < q.cols; i++) put(t, h, area.W - 1, left + 0.5 + i * (c.L + t) - t / 2, h / 2, midZ);
+    for (let i = 1; i < q.rows; i++) put(area.L - 1, h, t, left + area.L / 2, h / 2, back + 0.5 + i * (c.W + t) - t / 2);
   } else if (q.fill === 'dudukan') {
     const h = q.fillH, L = area.L - 1, W = area.W - 1, x = left + area.L / 2;
     const holes = q.items.length ? q.items.map(i => ({ ...i, x: i.x - 0.5, y: i.y - 0.5, depth: t })) : [{ shape: 'bulat', w: 20, h: 20, x: L / 2 - 10, y: W / 2 - 10, depth: t }];
     const top = foamBlock('karton', { L, W, H: t, items: holes });
-    top.position.set(x, h - t, 0);
+    top.position.set(x, h - t, midZ);
     g.add(top);
-    for (const s of [1, -1]) { put(L - 10, h - t, t, x, (h - t) / 2, s * (W - t) / 2); put(t, h - t, W - 10, x + s * (L - t) / 2, (h - t) / 2, 0); }
+    for (const s of [1, -1]) { put(L - 10, h - t, t, x, (h - t) / 2, midZ + s * (W - t) / 2); put(t, h - t, W - 10, x + s * (L - t) / 2, (h - t) / 2, midZ); }
   }
   return g;
 }
@@ -393,7 +425,96 @@ function strap(holes, t, p) {
   return new THREE.Mesh(new THREE.ExtrudeGeometry(strip, { steps: 40, extrudePath: curve, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xf1f1ee, roughness: 0.4 }));
 }
 function showCarton() {
-  show(foldedModel());
+  show(inShip() ? shipModel(boxView) : foldedModel());
+}
+const inShip = () => boxView === 'palet' || boxView === 'kontainer';
+/** Gambar 3D untuk dokumen: selalu dus, atau susunan palet/kontainer, apa pun tab yang sedang dibuka. */
+function picture(view = 'pola') {
+  if (state.mode !== 'carton') return snapshot();
+  const now = boxView;
+  if (inShip() || view !== 'pola') { boxView = view; showCarton(); }
+  const image = snapshot();
+  if (boxView !== now) { boxView = now; showCarton(); }
+  return image;
+}
+/** Banyak dus sekaligus; tiap dus: [tengah x, alas y, tengah z, panjang, lebar]. */
+function boxes(list, H, colors = ['#cfa671', '#c49a62']) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = 64;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = '#5d4524'; g.lineWidth = 3; g.strokeRect(0, 0, 64, 64);
+  const map = new THREE.CanvasTexture(c), mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map, roughness: 0.9 }), list.length), m = new THREE.Matrix4(), tint = colors.map(v => new THREE.Color(v));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  list.forEach(([x, y, z, l, w], i) => { mesh.setMatrixAt(i, m.makeScale(l, H, w).setPosition(x, y + H / 2, z)); mesh.setColorAt(i, tint[l >= w ? 0 : 1]); });
+  return mesh;
+}
+/** Dus satu tumpukan dengan sudut kiri belakang di x0, z0. Lapis selang-seling dibalik. */
+function piles(items, layers, count, A, B, x0, y0, z0, H, cross) {
+  const out = [], turn = ship.crossed(items, A, B), slack = state.plan.slack || 0;
+  for (let k = 0; k < layers && out.length < count; k++) for (const i of cross && k % 2 ? turn : items) { if (out.length >= count) break; out.push([x0 + i.x + i.w / 2, y0 + k * H, z0 + i.y + i.h / 2, i.w - slack, i.h - slack]); }
+  return out;
+}
+const woods = (A, B, x, y, z) => {
+  const slats = 7, gap = B / 40, w = (B - (slats - 1) * gap) / slats, out = [];
+  for (let i = 0; i < slats; i++) out.push([[A, 22, w], [x + A / 2, y + ship.PALLET.h - 11, z + i * (w + gap) + w / 2]]);
+  for (const i of [0, 1, 2]) out.push([[90, ship.PALLET.h - 44, B], [x + 45 + i * (A - 90) / 2, y + ship.PALLET.h / 2, z + B / 2]], [[90, 22, B], [x + 45 + i * (A - 90) / 2, y + 11, z + B / 2]]);
+  return out;
+};
+function shipModel(view) {
+  const { size, pal, box } = freight(), g = new THREE.Group(), wood = [], list = [], cross = state.plan.pattern === 'silang', H = size[2];
+  const put = (x, y, z, count) => { wood.push(...woods(pal.A, pal.B, x, y, z)); for (const v of piles(pal.items, pal.layers, count, pal.A, pal.B, x, y + ship.PALLET.h, z, H, cross)) list.push(v); };
+  if (view === 'palet') { if (pal.count) put(-pal.A / 2, 0, -pal.B / 2, pal.count); }
+  else {
+    const { c } = box, x0 = -c.L / 2, z0 = -c.W / 2;
+    if (state.plan.onPallet) {
+      // palet yang diputar digambar dengan memutar kelompoknya
+      let left = box.units;
+      for (let k = 0; k < box.tiers; k++) for (const i of box.items) {
+        if (left-- <= 0) break;
+        const n = list.length, m = wood.length, turned = i.w < i.h !== pal.A < pal.B && pal.A !== pal.B, X = x0 + i.x + i.w / 2, Z = z0 + i.y + i.h / 2;
+        put(-pal.A / 2, k * pal.tall, -pal.B / 2, pal.count);
+        for (let j = n; j < list.length; j++) { const [x, y, z, l, w] = list[j]; list[j] = turned ? [X + z, y, Z + x, w, l] : [X + x, y, Z + z, l, w]; }
+        for (let j = m; j < wood.length; j++) { const [[sx, sy, sz], [x, y, z]] = wood[j]; wood[j] = turned ? [[sz, sy, sx], [X + z, y, Z + x]] : [[sx, sy, sz], [X + x, y, Z + z]]; }
+      }
+    } else for (const v of piles(box.items, box.tiers, box.count, c.L, c.W, x0, 0, z0, H, cross)) list.push(v);
+    const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(c.L, c.H, c.W)), new THREE.LineBasicMaterial({ color: 0x33507a }));
+    frame.position.y = c.H / 2;
+    g.add(frame, block(c.L, 40, c.W, 0, -21, 0, 0x8a94a3));
+  }
+  if (wood.length) {
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xb98d57, roughness: 0.95 }), wood.length), t = new THREE.Matrix4();
+    wood.forEach(([s, at], i) => m.setMatrixAt(i, t.makeScale(...s).setPosition(...at)));
+    g.add(m);
+  }
+  // muatan yang sangat banyak digambar sebagai balok besar supaya tetap lancar
+  if (list.length > 60000) {
+    const b = new THREE.Box3();
+    for (const [x, y, z, l, w] of list) b.expandByPoint(new THREE.Vector3(x - l / 2, y, z - w / 2)).expandByPoint(new THREE.Vector3(x + l / 2, y + H, z + w / 2));
+    const s = b.getSize(new THREE.Vector3()), m = b.getCenter(new THREE.Vector3());
+    g.add(block(s.x, s.y, s.z, m.x, m.y, m.z, 0xcfa671));
+  } else if (list.length) g.add(boxes(list, H));
+  return g;
+}
+const memo = {};
+/** Hasil terakhir dipakai lagi selama angkanya sama. */
+function once(name, key, make) {
+  const k = JSON.stringify(key);
+  if (memo[name]?.k !== k) memo[name] = { k, v: make() };
+  return memo[name].v;
+}
+const plan = () => ship.cleanPlan(state.plan, SHEETS);
+function freight() {
+  const p = state.carton, q = plan();
+  return once('ship', [p, q], () => {
+    const size = ship.packSize(p.type, p), strong = ship.stack({ type: p.type, mat: p.mat, t: p.t, size, hole: (p.grip && MODELS[p.type].grip) || p.type === 'carry' && p.handle === 'lubang' }, q);
+    const pal = ship.loadPallet(size, q, strong.layers);
+    return { size, strong, pal, box: ship.loadContainer(size, q, strong.layers, pal) };
+  });
+}
+function nested(d) {
+  const q = plan(), [W, H] = sheetSize(q, Object.hasOwn(ship.ECT, state.carton.mat));
+  return once('sheet', [state.carton, q.margin, q.gap, q.turn, W, H], () => layoutSheet(d, { W, H, margin: q.margin, gap: q.gap, turn: q.turn }));
 }
 function caseModel(c, p, open) {
   const { outer: o, inner: n } = c, t = p.t;
@@ -452,7 +573,7 @@ function show(next) {
   model = next;
   scene.add(model);
   const p = state[state.mode];
-  const key = state.mode + JSON.stringify([p.type, p.L, p.W, p.H]);
+  const key = state.mode + (state.mode === 'carton' && inShip() ? boxView + JSON.stringify([p, state.plan]) : JSON.stringify([p.type, p.L, p.W, p.H]));
   const changed = key !== lastFit;
   // karton ikut berubah di tiap tahap lipatan; model lain hanya saat ukurannya diganti
   if (changed || state.mode === 'carton') {
@@ -498,6 +619,7 @@ function show2D(d, title) {
   const line = (l, stroke, dash) => add('polyline', { points: l.join(' '), fill: 'none', stroke, 'stroke-width': 1.3, 'vector-effect': 'non-scaling-stroke', ...(dash && { 'stroke-dasharray': '6 4' }) });
   d.crease.forEach(l => line(l, '#0057d9', true));
   d.cut.forEach(l => line(l, '#e00000'));
+  d.frame?.forEach(l => line(l, '#46536a'));
   const fs = Math.max(m * 0.45, (d.height + 2 * m) / 30);
   for (const t of d.labels ?? []) add('text', { x: t.x, y: t.y, 'text-anchor': 'middle', 'font-size': Math.min(fs, t.max / (t.text.length * 0.55)) }, t.text);
   add('text', { x: d.width / 2, y: d.height + m * 0.75, 'text-anchor': 'middle', 'font-size': fs }, `${r(d.width)} mm`);
@@ -572,22 +694,23 @@ function check(d, panels, next) {
 function guard(fn) {
   try { fn(); } catch (e) { $('#err').textContent = e.message; }
 }
-function rabRows(unit, unitLabel) {
+function rabRows(unit, unitLabel, parts = [], price) {
   const q = state.rab[state.mode];
-  if (!(q.price >= 0 && q.waste >= 0 && q.other >= 0 && q.qty >= 1)) return { html: table([['Isi angka yang valid, jumlah minimal 1', '']]), rows: [] };
-  const c = cost({ unit, unitLabel, ...q });
-  const rows = [['Kebutuhan bahan', `${+c.need.toFixed(3)} ${unitLabel}`], ['Biaya bahan', rupiah(c.material)], ['Biaya lain', rupiah(c.extra)], ['Total', rupiah(c.total)], ['Per pcs', rupiah(c.perPcs)]];
+  const used = price ?? q.price;
+  if (!(used >= 0 && parts.every(v => v.price >= 0) && q.waste >= 0 && q.other >= 0 && q.qty >= 1)) return { html: table([['Isi angka yang valid, jumlah minimal 1', '']]), rows: [] };
+  const c = cost({ unit, unitLabel, ...q, price: used, parts });
+  const rows = [['Kebutuhan bahan', `${String(+c.need.toFixed(3)).replace('.', ',')} ${unitLabel}`], [parts.length ? 'Biaya dus' : 'Biaya bahan', rupiah(c.material)], ...c.more.flatMap(v => [[`Kebutuhan ${v.name}`, `${String(+v.need.toFixed(3)).replace('.', ',')} ${v.unitLabel}`], [`Biaya ${v.name}`, rupiah(v.material)]]), ['Biaya lain', rupiah(c.extra)], ['Total', rupiah(c.total)], ['Per pcs', rupiah(c.perPcs)]];
   return { html: table(rows), rows };
 }
 const today = () => new Date().toLocaleDateString('id-ID');
 /** Satu pilihan ekspor: [format, judul, keterangan, aksi]. */
 const sheetExport = (title, spec, drawing, name) => ['PDF', 'Lembar ringkasan', 'A4, gambar 3D dan data utama', () => guard(() => download(`${name}_ringkasan.pdf`, sheetPDF({
-  title, project: state.project.name, company: state.project.company, date: today(), rows: spec, drawing, image: snapshot() })))];
+  title, project: state.project.name, company: state.project.company, date: today(), rows: spec, drawing, image: picture() })))];
 const rabExport = rows => ['CSV', 'Estimasi biaya (RAB)', 'Bisa dibuka di Excel', () => download('rab.csv', '\ufeff' + [['Proyek', state.project.name], ['Jumlah produksi', state.rab[state.mode].qty], ...rows]
   .map(q => q.map(v => `"${String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`).join(',')).join('\r\n'))];
 /** dimsFor(size) menghitung garis dimensi untuk tinggi angka tertentu. */
 const dimensionExports = (d, dimsFor, title, rows, name) => [
-  ['PDF', 'Gambar dimensi', 'A3 berskala, semua ukuran tertulis', () => guard(() => download(`${name}_dimensi.pdf`, dimensionPDF({ d, dimsFor, title, rows, project: state.project.name, company: state.project.company, date: today(), image: snapshot() })))],
+  ['PDF', 'Gambar dimensi', 'A3 berskala, semua ukuran tertulis', () => guard(() => download(`${name}_dimensi.pdf`, dimensionPDF({ d, dimsFor, title, rows, project: state.project.name, company: state.project.company, date: today(), image: picture() })))],
   ['DXF', 'Gambar dimensi', 'Untuk AutoCAD, dimensi di layer terpisah', () => download(`${name}_dimensi.dxf`, toDXF(d, dimsFor(dimSize(d)), dimSize(d)))]];
 const cutExports = (d, name) => [
   ['DXF', 'Pola potong', 'Hanya garis potong dan lipat', () => download(`${name}.dxf`, toDXF(d))],
@@ -632,13 +755,50 @@ function step(dir) {
   buttons();
 }
 let boxView = 'pola';
-/** Tab dan ekspor untuk isi dus. */
-function showInner(p) {
-  const q = innerData(), notes = inner.notes(q, p), rows = [], out = [], area = inner.fillArea(q, p), size = (...v) => `${v.map(mm).join(' x ')} mm`;
-  const tabs = [['pola', 'Pola dus'], ...(q.fill === 'tanpa' ? [] : [['isi', inner.FILLS[q.fill]]]), ...(q.kit ? [['kit', 'Box kecil']] : [])];
+const OPENS = { lembar: 'Lembar karton', palet: 'Kirim dan tumpuk', kontainer: 'Kirim dan tumpuk' };
+/** Tab di atas pola: dus, isinya, lembar karton, palet, dan kontainer. */
+function boxTabs() {
+  const q = state.inner, has = hasInner();
+  const tabs = [['pola', 'Pola dus'], ...(has && q.fill !== 'tanpa' ? [['isi', inner.FILLS[q.fill]]] : []), ...(has && q.kit ? [['kit', 'Box kecil']] : []), ['lembar', 'Lembar'], ['palet', 'Palet'], ['kontainer', 'Kontainer']];
   if (!tabs.some(([k]) => k === boxView)) boxView = 'pola';
   $('#boxtabs').hidden = false;
-  $('#boxtabs').replaceChildren(...tabs.map(([k, text]) => { const b = button(text, () => { boxView = k; update(); }); b.classList.toggle('on', k === boxView); return b; }));
+  $('#boxtabs').replaceChildren(...tabs.map(([k, text]) => {
+    const b = button(text, () => { boxView = k; if (closed.delete(OPENS[k])) buildForm(); update(); });
+    b.classList.toggle('on', k === boxView);
+    return b;
+  }));
+}
+/** Susunan di lembar karton: hasil hitungan, gambar, dan ekspor. */
+function showSheet(d, name) {
+  const s = nested(d), qty = Math.max(1, state.rab.carton.qty || 1), rows = [['Ukuran lembar', `${mm(s.W)} x ${mm(s.H)} mm`]];
+  if (!s.count) return { rows: [...rows, ['Pola tidak muat', 'Pakai lembar lebih besar']], exports: [], s };
+  rows.push(['Isi tiap lembar', `${s.count} dus`], ['Karton terpakai', `${Math.round(s.used * 100)}%`], [`Lembar untuk ${qty} dus`, `${Math.ceil(qty / s.count)} lembar`]);
+  const drawing = () => sheetDrawing(d, s), title = 'Susunan di lembar karton', file = `${name}_lembar`;
+  if (boxView === 'lembar') { $('#note2').textContent = `${s.count} dus per lembar, terpakai ${Math.round(s.used * 100)}%`; show2D(drawing(), title); }
+  return { s, rows, exports: [['PDF', title, 'A3 berskala', () => guard(() => download(`${file}.pdf`, dimensionPDF({ d: drawing(), dimsFor: around(s.W, s.H), title, rows, project: state.project.name, company: state.project.company, date: today(), image: picture(), legend: 'Hitam: tepi lembar. Merah: potong. Biru putus-putus: lipat.' })))],
+    ['DXF', title, 'Satu lembar penuh untuk mesin potong', () => download(`${file}.dxf`, toDXF(drawing()))]] };
+}
+const around = (W, H) => size => [...chain('x', [0, W], H + size * 2.4, H), ...chain('y', [0, H], W + size * 2.4, W)];
+/** Kekuatan tumpuk, palet, dan kontainer. */
+function showShip(name) {
+  const { size, strong, pal, box } = freight(), q = plan(), qty = Math.max(1, state.rab.carton.qty || 1), kg = v => `${mm(Math.round(v))} kg`, rows = [['Ukuran luar dus', `${size.map(mm).join(' x ')} mm`]];
+  if (strong.why) rows.push(['Kekuatan tumpuk', strong.why]);
+  else rows.push(['Kuat tekan di lab (BCT)', kg(strong.bct)], ['Beban aman di atas dus', kg(strong.safe)], ['Tumpukan maksimal', strong.layers === null ? 'Isi berat dus dulu' : `${strong.layers} lapis`]);
+  const base = rows.slice();
+  const palRows = [['Isi palet', pal.count ? `${pal.count} dus (${pal.per} x ${pal.layers} lapis)` : '0 dus'], ['Dibatasi oleh', pal.limit], ...(pal.count ? [['Tinggi dengan palet', `${mm(r(pal.tall))} mm`], ...(q.weight > 0 ? [['Berat dengan palet', kg(pal.kg)]] : []), [`Palet untuk ${qty} dus`, `${Math.ceil(qty / pal.count)} palet`]] : [])];
+  const boxRows = [['Kontainer', box.c.name], ['Isi kontainer', box.count ? `${box.count} dus${q.onPallet ? ` (${box.units} palet)` : ''}` : '0 dus'], ['Dibatasi oleh', box.limit], ...(box.count ? [...(q.weight > 0 ? [['Berat muatan', kg(box.kg)]] : []), [`Kontainer untuk ${qty} dus`, `${Math.ceil(qty / box.count)} kontainer`]] : [])];
+  rows.push(...palRows, ...boxRows);
+  const views = { palet: () => ship.topView(pal.A, pal.B, pal.items, q.slack), kontainer: () => ship.topView(box.c.L, box.c.W, box.items, q.onPallet ? 10 : q.slack) }, out = [];
+  if (inShip()) { show2D(views[boxView](), boxView === 'palet' ? 'Satu lapis di palet, tampak atas' : `Kontainer ${box.c.name}, tampak atas`); $('#note2').textContent = boxView === 'palet' ? `${pal.count} dus per palet` : `${box.count} dus per kontainer`; }
+  for (const [view, title, list, n] of [['palet', 'Susunan di palet', [...base, ...palRows], pal.count], ['kontainer', 'Susunan di kontainer', [...base, ...boxRows], box.count]]) if (n) out.push(['PDF', title, 'A3, tampak atas dan gambar 3D', () => guard(() => {
+    const d = views[view]();
+    download(`${name}_${view}.pdf`, dimensionPDF({ d, dimsFor: around(d.width, d.height), title, rows: list.map(([k, v]) => [k, String(v).slice(0, 34)]), project: state.project.name, company: state.project.company, date: today(), image: picture(view), legend: 'Hitam: tepi palet atau kontainer. Merah: letak muatan. Angka adalah perkiraan.' }));
+  })]);
+  return { rows, exports: out };
+}
+/** Pola dan ekspor untuk isi dus. */
+function showInner(p) {
+  const q = innerData(), notes = inner.notes(q, p), rows = [], out = [], area = inner.fillArea(q, p), size = (...v) => `${v.map(mm).join(' x ')} mm`;
   let fill = null, small = null;
   try { fill = area.L > 0 && q.fillH > 0 ? inner.filling(q, p) : null; } catch { /* alasannya ada di notes */ }
   try { small = q.kit ? inner.kit(q) : null; } catch { notes.push('Ukuran box kecil belum benar'); }
@@ -652,7 +812,7 @@ function showInner(p) {
       : [...dimensionExports(fill.d, fill.dims, title, [...rows.slice(0, 3), ['Bahan', `Karton, tebal ${mm(q.t)} mm`]], file), ...cutExports(fill.d, file)]]);
   }
   if (small) out.push(['Isi dus: box kecil', [...dimensionExports(small.d, small.dims, 'Box kecil', [rows.at(-1), ['Ukuran luar', size(q.kitL, q.kitW, q.kitH)], ['Bahan', `Karton, tebal ${mm(q.t)} mm`]], 'box_kecil'), ...cutExports(small.d, 'box_kecil')]]);
-  if (boxView !== 'pola') {
+  if (boxView === 'isi' || boxView === 'kit') {
     $('#design').hidden = true;
     $('#note2').textContent = '';
     if (boxView === 'kit' && small) show2D(small.d, 'Pola box kecil');
@@ -668,7 +828,7 @@ function showInner(p) {
 /** Ekspor busa: gambar 3 tampak untuk pembuat busa dan garis potong dari atas. */
 function foamExports(v, top, title, rows, file) {
   const legend = 'Garis putus-putus: rongga yang tidak terlihat dari sisi itu.';
-  return [['PDF', 'Gambar 3 tampak', 'A3 berskala, untuk pembuat busa', () => guard(() => download(`${file}_3_tampak.pdf`, dimensionPDF({ ...v, dimsFor: v.dims, legend, title, rows: [...rows, ...v.rows], project: state.project.name, company: state.project.company, date: today(), image: snapshot() })))],
+  return [['PDF', 'Gambar 3 tampak', 'A3 berskala, untuk pembuat busa', () => guard(() => download(`${file}_3_tampak.pdf`, dimensionPDF({ ...v, dimsFor: v.dims, legend, title, rows: [...rows, ...v.rows], project: state.project.name, company: state.project.company, date: today(), image: picture() })))],
     ['DXF', 'Gambar 3 tampak', 'Untuk AutoCAD, dengan dimensi', () => { const s = dimSize(v.d); download(`${file}_3_tampak.dxf`, toDXF(v.d, v.dims(s), s, v.texts(s))); }],
     ...cutExports(top, `${file}_potong`)];
 }
@@ -694,14 +854,15 @@ function update() {
   $('#foam').hidden = true;
   $('#casetabs').hidden = true;
   $('#boxtabs').hidden = true;
-  $('#peekbox').hidden = !hasInner();
+  if (state.mode === 'carton') boxTabs();
+  $('#peekbox').hidden = !hasInner() || inShip();
   $('#plan').hidden = true;
   $('#cap2').textContent = $('#note2').textContent = '';
-  $('#foldbox').hidden = state.mode !== 'carton';
+  $('#foldbox').hidden = state.mode !== 'carton' || inShip();
   $('#open').hidden = state.mode === 'carton';
   $('#two').style.display = state.mode === 'enc' ? 'none' : '';
   $('main').style.gridTemplateRows = state.mode === 'enc' ? '1fr' : state.mode === 'carton' ? 'minmax(0,2fr) minmax(0,3fr)' : 'minmax(0,1fr) minmax(0,1fr)';
-  let exports = [], info = '', cost = '';
+  let exports = [], info = '', cost = '', planInfo = ['', ''];
   if (state.mode === 'enc') restore();
   try {
     validate(p);
@@ -710,14 +871,23 @@ function update() {
       const panels = findPanels(d);
       flat = { d, panels, roots: foldTree(panels, p.type, p.t) };
       showCarton();
-      $('#design').hidden = false;
+      $('#design').hidden = ['lembar', 'palet', 'kontainer'].includes(boxView);
       editor.set(state.design, panels, d, p.type, MATERIALS.carton[p.mat].out);
       const outer = outerSize(p.type, p), size = v => `${v.map(mm).join(' x ')} mm`;
       $('#cap2').textContent = 'Pola dan desain';
       $('#note2').textContent = `Bentangan ${mm(d.width)} x ${mm(d.height)} mm`;
       const name = `${p.type}_${p.L}x${p.W}x${p.H}`;
-      const rab = rabRows(d.width * d.height / 1e6, 'm²');
-      cost = rab.html;
+      const sheet = showSheet(d, name), goods = showShip(name), price = state.rab.carton, more = [];
+      if (hasInner()) {
+        let used = { board: 0, foam: 0 };
+        try { used = inner.usage(innerData(), p); } catch { /* alasannya ditulis di bawah oleh notes */ }
+        if (used.board > 0) more.push({ name: 'karton isi', unit: used.board, unitLabel: 'm²', price: price.board });
+        if (used.foam > 0) more.push({ name: inner.FILLS[state.inner.fill].toLowerCase(), unit: used.foam, unitLabel: 'm³', price: price[state.inner.fill] });
+      }
+      const whole = state.plan.bySheet && sheet.s.count > 0;
+      const rab = whole ? rabRows(1 / sheet.s.count, 'lembar', more, price.sheet) : rabRows(d.width * d.height / 1e6, 'm²', more);
+      cost = state.plan.bySheet && !whole ? table([['Pola tidak muat di lembar karton', '']]) : rab.html;
+      planInfo = [table(sheet.rows), table(goods.rows)];
       const sizes = [['Ukuran dalam', size([p.L, p.W, p.H])], ['Ukuran panel', size(panelSize(p.type, p))], ...(outer ? [['Ukuran luar (kira-kira)', size(outer)]] : []), ['Bentangan', size([d.width, d.height])]];
       info = table([...sizes, ['Luas bahan', `${mm(d.width * d.height / 1e4)} dm²`], ['Volume dalam', `${mm(p.L * p.W * p.H / 1e6)} L`]]);
       const spec = [['Model', MODELS[p.type].name], ...sizes, ['Bahan', `${materialName('carton', p)}, tebal ${mm(p.t)} mm`]];
@@ -728,13 +898,14 @@ function update() {
           ['PDF', 'Desain CMYK (vektor)', 'Pilihan utama untuk percetakan', () => check(d, panels, async () => { try { download(`${name}_cmyk.pdf`, await cmykPDF(d, state.design, panels, name)); } catch (e) { toast(e.message); } })],
           ['PDF', 'Desain RGB', 'Untuk dilihat atau printer kantor', () => check(d, panels, () => guard(() => download(`${name}_cetak.pdf`, designPDF(d, panels, name))))]]],
         ['Pemotongan', cutExports(d, name)],
+        ...(sheet.exports.length + goods.exports.length ? [['Produksi dan kirim', [...sheet.exports, ...goods.exports]]] : []),
         ['Dokumen', [sheetExport('Pola kemasan', spec, d, name), rabExport(rab.rows)]]];
       if (hasInner()) {
         const part = showInner(p);
         $('#err').textContent = part.notes.join('\n');
         info += table(part.rows);
         exports.splice(1, 0, ...part.exports);
-      } else boxView = 'pola';
+      }
     } else if (state.mode === 'case') {
       const c = hardCase({ ...p, density: MATERIALS.case[p.mat].density }), d = layoutDrawing(c.layout);
       const area = { L: c.inner.L, W: c.inner.W };
@@ -798,7 +969,8 @@ function update() {
     $('#design').hidden = true;
   }
   $('#info').innerHTML = info;
-  showSample(exports.length > 0);
+  if (state.mode === 'carton') ['#sheetinfo', '#shipinfo'].forEach((id, i) => { $(id).innerHTML = planInfo[i]; });
+  showSample(exports.length > 0 && !(state.mode === 'carton' && inShip()));
   $('#rab').innerHTML = cost;
   setTimeout(remember);
   $('#export').disabled = !exports.length;
@@ -845,6 +1017,8 @@ function loadProject(data) {
     if (!['carton', 'case', 'enc'].includes(data.mode)) throw new Error();
     for (const k of ['name', 'company']) if (typeof data.project?.[k] === 'string') state.project[k] = data.project[k];
     for (const m of ['carton', 'case', 'enc']) for (const k of Object.keys(state.rab[m])) if (Number.isFinite(data.rab?.[m]?.[k])) state.rab[m][k] = data.rab[m][k];
+    // harga yang belum ada di proyek lama kembali ke nilai awal, bukan dari proyek sebelumnya
+    for (const k of ['sheet', 'board', 'busa', 'sterofoam']) if (!Number.isFinite(data.rab?.carton?.[k])) state.rab.carton[k] = JSON.parse(defaults).rab.carton[k];
     if (data.carton && !Object.hasOwn(MODELS, data.carton.type)) throw new Error();
     for (const k of ['carton', 'case', 'enc']) for (const key of Object.keys(state[k])) {
       const v = data[k]?.[key];
@@ -856,6 +1030,7 @@ function loadProject(data) {
     // proyek lama belum menyimpan nama bahan
     for (const k of ['carton', 'case', 'enc']) state[k].mat = known(k, state[k], data[k]?.mat);
     state.inner = inner.cleanInner(data.inner);
+    state.plan = ship.cleanPlan(data.plan, SHEETS);
     boxView = 'pola';
     state.enc.baseColor = knownColor(state.enc.mat, data.enc?.baseColor, 'biru');
     state.enc.lidColor = knownColor(state.enc.mat, data.enc?.lidColor, 'oranye');

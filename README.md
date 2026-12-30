@@ -12,7 +12,9 @@ Satu proyek berisi satu jenis desain, dipilih di awal. Pengaturan dan ekspornya 
 
 - **Kardus:** 13 model, dari RSC, mailer, dan tuck end sampai box tentengan, gable, laci, gantungan rak, dan dinding ganda berpengunci, dengan pratinjau lipat 3D. Lubang tangan bisa ditambahkan di kardus besar.
 - **Editor desain:** unggah dan atur banyak gambar sekaligus, grup, rata, samakan jarak, daftar elemen, bentuk, simbol kemasan, QR code, dan barcode EAN-13.
-- **Isi dus:** sekat karton, dudukan karton, busa atau styrofoam dengan rongga sesuai alat, dan box kecil untuk aksesori, terlihat di 3D.
+- **Isi dus:** sekat karton, dudukan karton, busa atau styrofoam dengan rongga sesuai alat, dan box kecil untuk aksesori yang letaknya bisa dipilih, terlihat di 3D.
+- **Lembar karton:** pola disusun otomatis di satu lembar, lengkap dengan jumlah lembar yang dibutuhkan, PDF, dan DXF.
+- **Kirim dan tumpuk:** perkiraan kekuatan tumpuk (rumus McKee), susunan di palet, dan isi kontainer 20 kaki, 40 kaki, dan 40 kaki High Cube.
 - **Koper / hard case:** daftar potong panel, susunan di lembaran, layout busa, dan gambar busa 3 tampak.
 - **Casing elektronik:** alas dan tutup dengan lubang konektor, ekspor STL.
 - **Bahan terlihat di 3D:** gelombang E, B, C, dan BC flute, ivory dan duplex, serat multiplex, akrilik bening, serta filamen PLA, PETG, dan ABS dengan pilihan warna.

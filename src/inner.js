@@ -6,8 +6,10 @@ import { cleanItems, foamDrawing, outline, problems } from './foam.js';
 
 export const FILLS = { tanpa: 'Tanpa pengisi', sekat: 'Sekat karton', dudukan: 'Dudukan karton', busa: 'Busa', sterofoam: 'Styrofoam' };
 export const KITS = { tutup: 'Tertutup, tutup selip', buka: 'Terbuka di atas' };
+/** Letak box kecil di dalam dus, dilihat dari depan. */
+export const PLACES = { kanan: 'Sisi kanan', kiri: 'Sisi kiri', depan: 'Sisi depan', belakang: 'Sisi belakang', atas: 'Di atas pengisi' };
 export const NO_INNER = ['sleeve'];
-export const emptyInner = () => ({ fill: 'tanpa', t: 1.5, cols: 2, rows: 2, fillH: 0, pad: 0, items: [], kit: false, kitType: 'tutup', kitL: 0, kitW: 0, kitH: 0 });
+export const emptyInner = () => ({ fill: 'tanpa', t: 1.5, cols: 2, rows: 2, fillH: 0, pad: 0, items: [], kit: false, kitType: 'tutup', kitPos: 'kanan', kitL: 0, kitW: 0, kitH: 0 });
 export const isFoam = q => q.fill === 'busa' || q.fill === 'sterofoam';
 const GAP = 1; // kelonggaran supaya isi mudah dimasukkan
 
@@ -17,19 +19,40 @@ export function cleanInner(raw) {
   for (const k of ['cols', 'rows']) out[k] = Math.min(20, Math.max(1, Math.round(out[k])));
   if (Object.hasOwn(FILLS, raw?.fill ?? '')) out.fill = raw.fill;
   if (Object.hasOwn(KITS, raw?.kitType ?? '')) out.kitType = raw.kitType;
+  if (Object.hasOwn(PLACES, raw?.kitPos ?? '')) out.kitPos = raw.kitPos;
   out.kit = raw?.kit === true;
   out.items = cleanItems(raw?.items);
   return out;
 }
 /** Isi ukuran yang masih kosong atau tidak muat lagi dengan nilai yang wajar untuk dus p. */
 export function fitInner(q, p) {
-  if (!(q.kitL > 0 && q.kitL < p.L - 20)) q.kitL = Math.round(p.L * 0.3);
-  if (!(q.kitW > 0 && q.kitW <= p.W - 2 * GAP)) q.kitW = Math.floor(p.W - 2 * GAP);
-  if (!(q.kitH > 0 && q.kitH <= p.H - GAP)) q.kitH = Math.floor(p.H - GAP);
-  if (!(q.fillH > 0 && q.fillH <= p.H)) q.fillH = q.fill === 'dudukan' ? Math.round(p.H * 0.4) : Math.floor(p.H - q.pad);
+  const long = !beside(q) && q.kitPos !== 'atas', free = { L: Math.floor(p.L - 2 * GAP), W: Math.floor(p.W - 2 * GAP) }, over = q.kit && q.kitPos === 'atas';
+  if (!(q.kitL > 0 && (beside(q) ? q.kitL < p.L - 20 : q.kitL <= free.L))) q.kitL = beside(q) ? Math.round(p.L * 0.3) : free.L;
+  if (!(q.kitW > 0 && (long ? q.kitW < p.W - 20 : q.kitW <= free.W))) q.kitW = long ? Math.round(p.W * 0.35) : free.W;
+  if (!(q.kitH > 0 && q.kitH <= p.H - GAP && !(over && q.kitH > p.H * 0.8))) q.kitH = over ? Math.round(p.H * 0.35) : Math.floor(p.H - GAP);
+  const room = p.H - (isFoam(q) ? q.pad : 0) - (over ? q.kitH + GAP : 0);
+  if (!(q.fillH > 0 && q.fillH <= (over ? room : p.H))) q.fillH = q.fill === 'dudukan' ? Math.round(room * 0.4) : Math.floor(room);
 }
-/** Ruang untuk pengisi. Box kecil selalu menempati sisi kanan setinggi lebarnya. */
-export const fillArea = (q, p) => ({ L: r(p.L - (q.kit ? q.kitL + 2 * GAP : 0)), W: p.W });
+const beside = q => q.kitPos === 'kanan' || q.kitPos === 'kiri';
+/** Ruang untuk pengisi; x dan y = jaraknya dari sisi kiri dan belakang. Box kecil di samping memakai satu sisi penuh. */
+export function fillArea(q, p) {
+  const l = q.kit && beside(q) ? q.kitL + 2 * GAP : 0, w = q.kit && (q.kitPos === 'depan' || q.kitPos === 'belakang') ? q.kitW + 2 * GAP : 0;
+  return { L: r(p.L - l), W: r(p.W - w), x: q.kitPos === 'kiri' ? l : 0, y: q.kitPos === 'belakang' ? w : 0 };
+}
+/** Titik tengah alas box kecil, dihitung dari tengah dasar dus: x ke kanan, z ke depan, y ke atas. */
+export function kitSpot(q, p) {
+  const x = p.L / 2 - GAP - q.kitL / 2, z = p.W / 2 - GAP - q.kitW / 2;
+  return { x: { kanan: x, kiri: -x }[q.kitPos] ?? 0, z: { depan: z, belakang: -z }[q.kitPos] ?? 0, y: q.kitPos === 'atas' && q.fill !== 'tanpa' ? q.fillH + (isFoam(q) ? q.pad : 0) : 0 };
+}
+/** Pemakaian bahan untuk satu dus: board = karton (m²), foam = busa atau styrofoam (m³). */
+export function usage(q, p) {
+  const sheet = d => d.width * d.height / 1e6, area = fillArea(q, p), out = { board: 0, foam: 0 };
+  if (q.fill === 'sekat') for (const k of divider(q, p).kinds) out.board += k.qty * k.len * q.fillH / 1e6;
+  if (q.fill === 'dudukan') out.board += sheet(stand(q, p).d);
+  if (isFoam(q)) out.foam = area.L * area.W * (q.fillH + q.pad) / 1e9;
+  if (q.kit) out.board += sheet(kit(q).d);
+  return out;
+}
 
 export function notes(q, p) {
   const out = [];
@@ -37,10 +60,11 @@ export function notes(q, p) {
   if (q.kit && Math.min(q.kitL, q.kitW, q.kitH) < 6 * q.t + 5) out.push('Box kecil terlalu kecil untuk tebal kartonnya');
   if (q.fill === 'tanpa') return out;
   const area = fillArea(q, p);
-  if (area.L < 20) return [...out, 'Tidak ada ruang tersisa untuk pengisi'];
-  const extra = isFoam(q) ? q.pad : 0;
+  if (Math.min(area.L, area.W) < 20) return [...out, 'Tidak ada ruang tersisa untuk pengisi'];
+  const extra = isFoam(q) ? q.pad : 0, over = q.kit && q.kitPos === 'atas' ? q.kitH : 0;
   if (!(q.fillH > 0)) out.push('Isi tinggi pengisi dengan angka lebih dari 0');
   if (q.fillH + extra > p.H) out.push(`Tinggi pengisi ${mm(q.fillH + extra)} mm melebihi tinggi dalam dus (${mm(p.H)} mm)`);
+  else if (over && q.fillH + extra + over > p.H) out.push(`Pengisi dan box kecil di atasnya setinggi ${mm(q.fillH + extra + over)} mm, melebihi tinggi dalam dus (${mm(p.H)} mm)`);
   if (q.fill === 'sekat') {
     if (q.cols * q.rows < 2) out.push('Sekat perlu minimal 2 ruang');
     const cell = cellSize(q, p);

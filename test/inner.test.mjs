@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cellSize, cleanInner, divider, emptyInner, fillArea, fitInner, kit, kitInner, notes, stand, threeViews } from '../src/inner.js';
+import { cellSize, cleanInner, divider, emptyInner, fillArea, fitInner, kit, kitInner, kitSpot, notes, PLACES, stand, threeViews, usage } from '../src/inner.js';
 import { toDXF } from '../src/export.js';
 import { dimensionPDF } from '../src/features.js';
 
@@ -62,4 +62,24 @@ test('data proyek yang rusak dibersihkan', () => {
   const q = cleanInner({ fill: 'x', cols: 99, rows: -1, t: NaN, kit: 'ya', items: [{ w: 'a' }] });
   assert.deepEqual([q.fill, q.cols, q.rows, q.t, q.kit, q.items.length], ['tanpa', 20, 2, 1.5, false, 0]);
   assert.deepEqual(cleanInner(undefined), emptyInner());
+});
+test('letak box kecil: selalu di dalam dus dan tidak menabrak pengisi', () => {
+  for (const kitPos of Object.keys(PLACES)) for (const fill of ['busa', 'sekat', 'dudukan']) for (const s of [p, { L: 120, W: 80, H: 60, t: 0.5 }]) {
+    const q = { ...emptyInner(), kit: true, kitPos, fill, t: 0.5, pad: fill === 'busa' ? 5 : 0 };
+    fitInner(q, s);
+    assert.deepEqual(notes(q, s), [], `${kitPos} ${fill}`);
+    const a = fillArea(q, s), k = kitSpot(q, s), x = k.x + s.L / 2 - q.kitL / 2, y = k.z + s.W / 2 - q.kitW / 2;
+    assert.ok(x >= 0 && y >= 0 && x + q.kitL <= s.L && y + q.kitW <= s.W && k.y + q.kitH <= s.H, `${kitPos} ${fill}`);
+    const apart = x >= a.x + a.L || x + q.kitL <= a.x || y >= a.y + a.W || y + q.kitW <= a.y || k.y >= q.fillH;
+    assert.ok(apart, `${kitPos} ${fill} bertabrakan`);
+  }
+  assert.equal(cleanInner({ kitPos: 'x' }).kitPos, 'kanan');
+});
+test('pemakaian bahan isi dus', () => {
+  assert.ok(Math.abs(usage(make({ fill: 'busa', fillH: 100, pad: 20 }), p).foam - 0.3 * 0.2 * 0.12) < 1e-9);
+  // 2 x 2: satu lembar memanjang 299 dan satu melintang 199, tinggi 100
+  assert.ok(Math.abs(usage(make({ fill: 'sekat', fillH: 100 }), p).board - (0.299 + 0.199) * 0.1) < 1e-9);
+  const q = make({ kit: true }), d = kit(q).d;
+  assert.ok(Math.abs(usage(q, p).board - d.width * d.height / 1e6) < 1e-9);
+  assert.deepEqual(usage(emptyInner(), p), { board: 0, foam: 0 });
 });
