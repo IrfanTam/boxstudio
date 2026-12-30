@@ -1,6 +1,7 @@
 // PDF desain dalam CMYK: warna sisi, bentuk, dan teks tetap vektor (bisa diedit);
 // gambar menjadi objek terpisah. Halaman 2 berisi garis potong dan lipat.
-import { BLEED, center, image, shapePoints, lineWidth, lineStart, fontOf } from './design.js';
+import { bytes, covers } from './winansi.js';
+import { BLEED, center, image, paintItem, shapePoints, lineWidth, lineStart, fontOf } from './design.js';
 
 const MM = 72 / 25.4;
 const n = v => +v.toFixed(3);
@@ -35,20 +36,22 @@ const FONTS = {
 };
 const FONT_NAMES = Object.values(FONTS).flat();
 
-const bytes = s => Uint8Array.from(s, ch => (ch.charCodeAt(0) < 256 ? ch.charCodeAt(0) : 63));
 const pdfText = s => s.replace(/[\\()]/g, '\\$&');
 const deflate = async data => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
 
 /** Piksel RGBA -> CMYK + lapisan transparansi. */
 async function pixels(it) {
-  const img = image(it.src);
-  await img.decode();
+  const text = it.type === 'text', img = text ? null : image(it.src);
+  await img?.decode();
   // simbol, QR, dan barcode perlu tepi yang tajam
-  const scale = Math.min((it.src.startsWith('data:image/svg') ? 900 : 300) / 25.4, 3000 / Math.max(it.w, it.h));
+  const scale = Math.min((text || it.src.startsWith('data:image/svg') ? 900 : 300) / 25.4, 3000 / Math.max(it.w, it.h));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(it.w * scale)); c.height = Math.max(1, Math.round(it.h * scale));
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(img, 0, 0, c.width, c.height);
+  if (text) {
+    ctx.scale(c.width / it.w, c.height / it.h);
+    paintItem(ctx, { ...it, rot: 0, opacity: 1, clip: false, panel: 0, u: 0.5, v: 0.5 }, [{ box: { x: 0, y: 0, w: it.w, h: it.h } }]);
+  } else ctx.drawImage(img, 0, 0, c.width, c.height);
   const src = ctx.getImageData(0, 0, c.width, c.height).data, count = c.width * c.height;
   const color = new Uint8Array(count * 4), alpha = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
@@ -80,14 +83,16 @@ export async function cmykPDF(d, design, panels, name) {
   const alphas = [1];
   for (const it of design.items) {
     if (it.hidden) continue;
-    const [x, y] = center(it, panels), a = it.rot * Math.PI / 180, { w, h } = it;
+    // huruf yang tidak ada di font PDF bawaan dicetak sebagai gambar tajam, bukan diganti tanda tanya
+    const drawn = it.type === 'text' && !covers(it.text.replaceAll('\n', ''));
+    const [x, y] = center(it, panels), a = it.rot * Math.PI / 180, w = it.w + (drawn ? it.size : 0), h = it.h + (drawn ? it.size : 0);
     art.push('q');
     if (it.clip && panels[it.panel]) art.push(`${path(panels[it.panel].pts)} W n`);
     if (it.opacity < 1) { if (!alphas.includes(it.opacity)) alphas.push(it.opacity); art.push(`/G${alphas.indexOf(it.opacity)} gs`); }
     art.push(`${n(Math.cos(a))} ${n(Math.sin(a))} ${n(-Math.sin(a))} ${n(Math.cos(a))} ${n(x)} ${n(y)} cm`);
     if (it.type !== 'text' && (it.flipX || it.flipY)) art.push(`${it.flipX ? -1 : 1} 0 0 ${it.flipY ? -1 : 1} 0 0 cm`);
-    if (it.type === 'image') {
-      const p = await pixels(it);
+    if (it.type === 'image' || drawn) {
+      const p = await pixels({ ...it, w, h });
       const stream = (space, data, extra = '') => [`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /${space} /BitsPerComponent 8 /Filter /FlateDecode${extra} /Length ${data.length} >>\nstream\n`, data, '\nendstream'];
       const mask = add(stream('DeviceGray', p.alpha));
       images.push(add(stream('DeviceCMYK', p.color, ` /SMask ${mask} 0 R`)));

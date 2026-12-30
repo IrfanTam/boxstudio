@@ -44,9 +44,11 @@ export function image(src, onload) {
     const img = new Image();
     images.set(src, img);
     img.src = src;
-    img.onload = () => onload?.();
   }
-  return images.get(src);
+  const img = images.get(src);
+  // gambar bisa sudah diminta bagian lain sebelum selesai dimuat
+  if (onload && !img.complete) img.addEventListener('load', onload, { once: true });
+  return img;
 }
 
 const trace = (ctx, pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };

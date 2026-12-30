@@ -1,3 +1,4 @@
+import { bytes, plain } from './winansi.js';
 import { r } from './geometry.js';
 import { shape, extent } from './dims.js';
 
@@ -16,8 +17,7 @@ export const rupiah = n => 'Rp' + Math.round(n).toString().replace(/\B(?=(\d{3})
 // ---------- PDF ----------
 const MM = 72 / 25.4;
 const f = n => +n.toFixed(3);
-const latin1 = s => Uint8Array.from(s, ch => { const c = ch.charCodeAt(0); return c < 256 ? c : 63; });
-const esc = s => String(s).replace(/[\\()]/g, '\\$&').replace(/[\r\n]+/g, ' ');
+const esc = s => plain(String(s)).replace(/[\\()]/g, '\\$&').replace(/[\r\n]+/g, ' ');
 
 /** pages: [{w,h (mm), content, image?: {data, pxW, pxH}}] -> Uint8Array */
 export function makePDF(pages) {
@@ -37,7 +37,7 @@ export function makePDF(pages) {
   objs[1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
   const chunks = [];
   let len = 0;
-  const push = x => { const b = typeof x === 'string' ? latin1(x) : x; chunks.push(b); len += b.length; };
+  const push = x => { const b = typeof x === 'string' ? bytes(x) : x; chunks.push(b); len += b.length; };
   push('%PDF-1.4\n');
   const off = objs.map((o, i) => { const at = len; push(`${i + 1} 0 obj\n`); [o].flat().forEach(push); push('\nendobj\n'); return at; });
   const x = len;
